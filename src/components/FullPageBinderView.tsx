@@ -72,11 +72,11 @@ const FullPageCardTile: React.FC<FullPageCardTileProps> = ({
   if (isEmpty) {
     return (
       <div
-        className={`aspect-[2.5/3.5] w-full rounded-lg sm:rounded-xl border border-dashed border-white/12 bg-white/[0.025] flex items-center justify-center transition-opacity ${
+        className={`aspect-[2.5/3.5] w-full rounded-lg sm:rounded-xl border border-dashed border-slate-300 dark:border-white/12 bg-white/70 dark:bg-white/[0.025] flex items-center justify-center transition-opacity ${
           isDimmed ? 'opacity-25' : ''
         }`}
       >
-        <span className="font-mono text-[10px] sm:text-xs text-slate-600 tabular-nums">
+        <span className="font-mono text-[10px] sm:text-xs text-slate-400 dark:text-slate-600 tabular-nums">
           #{String(globalIndex + 1).padStart(2, '0')}
         </span>
       </div>
@@ -88,7 +88,7 @@ const FullPageCardTile: React.FC<FullPageCardTileProps> = ({
       <button
         type="button"
         onClick={() => onInspectCard(slotState.card!, slot, globalIndex)}
-        className={`aspect-[2.5/3.5] w-full rounded-lg sm:rounded-xl overflow-hidden bg-[#131823] border border-white/12 hover:border-amber-400/60 transition-all cursor-pointer ${
+        className={`aspect-[2.5/3.5] w-full rounded-lg sm:rounded-xl overflow-hidden bg-slate-100 dark:bg-[#131823] border border-slate-300 dark:border-white/12 hover:border-amber-500 dark:hover:border-amber-400/60 transition-all cursor-pointer ${
           isDimmed ? 'opacity-25' : ''
         }`}
         aria-label={slotState.card.name}
@@ -109,11 +109,11 @@ const FullPageCardTile: React.FC<FullPageCardTileProps> = ({
 
   return (
     <div
-      className={`aspect-[2.5/3.5] w-full rounded-lg sm:rounded-xl bg-[#161B26] border border-white/10 flex items-center justify-center p-1 text-center ${
+      className={`aspect-[2.5/3.5] w-full rounded-lg sm:rounded-xl bg-slate-100 dark:bg-[#161B26] border border-slate-300 dark:border-white/10 flex items-center justify-center p-1 text-center ${
         isDimmed ? 'opacity-25' : ''
       }`}
     >
-      <span className="font-mono text-[10px] text-slate-400 truncate max-w-full">
+      <span className="font-mono text-[10px] text-slate-600 dark:text-slate-400 truncate max-w-full">
         {slotState.card?.name || slot.cardName || `${slot.setId ?? ''} ${slot.cardNumber ?? ''}`}
       </span>
     </div>
@@ -165,7 +165,7 @@ export const FullPageBinderView: React.FC<FullPageBinderViewProps> = ({
 
   return (
     <div
-      className="fixed inset-0 z-50 h-[100dvh] w-screen bg-[#080A0F] flex flex-col overflow-hidden"
+      className="fixed inset-0 z-50 h-[100dvh] w-screen bg-[#f3f5f9] dark:bg-[#080A0F] flex flex-col overflow-hidden"
       role="dialog"
       aria-modal="true"
       aria-label={`Visualização de página completa — ${binderName}`}
@@ -185,12 +185,12 @@ export const FullPageBinderView: React.FC<FullPageBinderViewProps> = ({
       }}
     >
       {/* Compact Full-Page Toolbar */}
-      <header className="h-12 sm:h-14 px-3 sm:px-5 border-b border-white/10 bg-[#0E1118] flex items-center justify-between gap-2 shrink-0">
+      <header className="h-12 sm:h-14 px-3 sm:px-5 border-b border-slate-200 dark:border-white/10 bg-white dark:bg-[#0E1118] flex items-center justify-between gap-2 shrink-0">
         <div className="flex items-center gap-2 min-w-0 flex-1 md:flex-none">
-          <span className="font-display text-sm sm:text-base font-bold text-white truncate">
+          <span className="font-display text-sm sm:text-base font-bold text-slate-900 dark:text-white truncate">
             {binderName}
           </span>
-          <span className="text-xs font-mono text-amber-300 shrink-0 hidden sm:inline">
+          <span className="text-xs font-mono text-amber-600 dark:text-amber-300 shrink-0 hidden sm:inline">
             · {cfg.label}
           </span>
         </div>
@@ -202,12 +202,12 @@ export const FullPageBinderView: React.FC<FullPageBinderViewProps> = ({
             disabled={currentPage <= 0}
             onClick={() => onPageChange(currentPage - 1)}
             aria-label="Página anterior"
-            className="p-1.5 sm:px-2.5 sm:py-1.5 rounded-lg bg-[#151A25] hover:bg-[#1E2534] disabled:opacity-35 text-slate-200 border border-white/10 cursor-pointer"
+            className="p-1.5 sm:px-2.5 sm:py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 dark:bg-[#151A25] dark:hover:bg-[#1E2534] disabled:opacity-35 text-slate-800 dark:text-slate-200 border border-slate-300 dark:border-white/10 cursor-pointer"
           >
             <ChevronLeft className="w-4 h-4" />
           </button>
 
-          <span className="font-mono text-xs text-slate-200 tabular-nums px-1.5 whitespace-nowrap">
+          <span className="font-mono text-xs text-slate-800 dark:text-slate-200 tabular-nums px-1.5 whitespace-nowrap">
             {currentPage + 1} / {totalPages}
           </span>
 
@@ -216,7 +216,7 @@ export const FullPageBinderView: React.FC<FullPageBinderViewProps> = ({
             disabled={currentPage >= totalPages - 1}
             onClick={() => onPageChange(currentPage + 1)}
             aria-label="Próxima página"
-            className="p-1.5 sm:px-2.5 sm:py-1.5 rounded-lg bg-[#151A25] hover:bg-[#1E2534] disabled:opacity-35 text-slate-200 border border-white/10 cursor-pointer"
+            className="p-1.5 sm:px-2.5 sm:py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 dark:bg-[#151A25] dark:hover:bg-[#1E2534] disabled:opacity-35 text-slate-800 dark:text-slate-200 border border-slate-300 dark:border-white/10 cursor-pointer"
           >
             <ChevronRight className="w-4 h-4" />
           </button>
@@ -224,7 +224,7 @@ export const FullPageBinderView: React.FC<FullPageBinderViewProps> = ({
 
         {/* Filter (desktop) + Exit Full-Page Button */}
         <div className="flex items-center gap-2 shrink-0">
-          <div className="hidden md:inline-flex items-center p-0.5 bg-[#0B0D12] border border-white/10 rounded-lg">
+          <div className="hidden md:inline-flex items-center p-0.5 bg-slate-100 dark:bg-[#0B0D12] border border-slate-200 dark:border-white/10 rounded-lg">
             {(['all', 'owned', 'missing'] as BinderFilter[]).map((f) => (
               <button
                 key={f}
@@ -232,8 +232,8 @@ export const FullPageBinderView: React.FC<FullPageBinderViewProps> = ({
                 onClick={() => onFilterChange(f)}
                 className={`px-2 py-1 text-[11px] font-medium rounded-md transition-colors cursor-pointer ${
                   filter === f
-                    ? 'bg-[#1D2333] text-white'
-                    : 'text-slate-400 hover:text-slate-200'
+                    ? 'bg-white dark:bg-[#1D2333] text-slate-900 dark:text-white shadow-xs dark:shadow-none'
+                    : 'text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
                 }`}
               >
                 {f === 'all' ? 'Todas' : f === 'owned' ? 'Tenho' : 'Faltam'}
@@ -255,7 +255,7 @@ export const FullPageBinderView: React.FC<FullPageBinderViewProps> = ({
       {/* Viewport-Fitted Collector Sheet (Zero Scroll on Mobile & Desktop) */}
       <div className="flex-1 min-h-0 flex items-center justify-center p-2.5 sm:p-5 overflow-hidden">
         <div
-          className="rounded-2xl bg-gradient-to-br from-[#161B26] via-[#121620] to-[#0E1119] border border-white/12 shadow-[0_24px_64px_rgba(0,0,0,0.75)] p-2 sm:p-4"
+          className="rounded-2xl bg-gradient-to-br from-slate-200 via-slate-100 to-slate-200/90 dark:from-[#161B26] dark:via-[#121620] dark:to-[#0E1119] border border-slate-300 dark:border-white/12 shadow-[0_20px_50px_rgba(15,23,42,0.12)] dark:shadow-[0_24px_64px_rgba(0,0,0,0.75)] p-2 sm:p-4"
           style={{
             width: `min(100%, calc((100dvh - 96px) * ${sheetAspectRatio.toFixed(4)}))`,
           }}

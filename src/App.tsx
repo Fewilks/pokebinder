@@ -1,5 +1,14 @@
 import React from 'react';
-import { Camera, FolderPlus, Layers, Pencil, Trash2 } from 'lucide-react';
+import {
+  Camera,
+  FolderPlus,
+  Layers,
+  Moon,
+  Pencil,
+  ShoppingBag,
+  Sun,
+  Trash2,
+} from 'lucide-react';
 import type {
   BinderFilter,
   BinderGridSize,
@@ -7,6 +16,7 @@ import type {
   BinderSlot,
   CardLanguage,
   PokemonCardData,
+  ThemeMode,
   TrayCardItem,
 } from './types/binder';
 import {
@@ -42,6 +52,17 @@ import { CardInspectModal } from './components/CardInspectModal';
 import { BinderManagerModal, type BinderModalState } from './components/BinderManagerModal';
 import { CardTrayBar } from './components/CardTrayBar';
 import { FullPageBinderView } from './components/FullPageBinderView';
+import { MissingLinksModal } from './components/MissingLinksModal';
+
+const THEME_STORAGE_KEY = 'pokebinder_theme_v1';
+
+function getInitialTheme(): ThemeMode {
+  try {
+    return localStorage.getItem(THEME_STORAGE_KEY) === 'light' ? 'light' : 'dark';
+  } catch {
+    return 'dark';
+  }
+}
 
 export default function App() {
   const initialVault = React.useMemo(() => loadBindersState(), []);
@@ -71,6 +92,8 @@ export default function App() {
   const [mobilePanel, setMobilePanel] = React.useState<'binder' | 'editor' | 'search'>('binder');
   const [isScannerOpen, setIsScannerOpen] = React.useState(false);
   const [isFullPageOpen, setIsFullPageOpen] = React.useState(false);
+  const [isMissingLinksOpen, setIsMissingLinksOpen] = React.useState(false);
+  const [theme, setTheme] = React.useState<ThemeMode>(getInitialTheme);
   const [binderModal, setBinderModal] = React.useState<BinderModalState>(null);
   const [inspected, setInspected] = React.useState<{
     card: PokemonCardData;
@@ -85,6 +108,16 @@ export default function App() {
   const cardStatesRef = React.useRef<Record<string, SlotRenderState>>({});
   const debounceRef = React.useRef<number | null>(null);
   const skipNextDebounceRef = React.useRef(false);
+
+  React.useEffect(() => {
+    const isDark = theme === 'dark';
+    document.documentElement.classList.toggle('dark', isDark);
+    try {
+      localStorage.setItem(THEME_STORAGE_KEY, theme);
+    } catch {
+      // ignore storage errors
+    }
+  }, [theme]);
 
   React.useEffect(() => {
     saveTrayState(trayCards);
@@ -299,6 +332,22 @@ export default function App() {
   const missingCards = cardSlots.filter((s) => s.isMissing).length;
   const ownedCards = totalCards - missingCards;
   const completionPct = totalCards > 0 ? Math.round((ownedCards / totalCards) * 100) : 0;
+
+  const missingSlotsList = React.useMemo(() => {
+    const out: Array<{
+      slot: BinderSlot;
+      globalIndex: number;
+      card: PokemonCardData | null;
+    }> = [];
+    slots.forEach((slot, globalIndex) => {
+      if (slot.kind === 'card' && slot.isMissing) {
+        const scopedKey = slot.cacheKey ? getSlotCacheKey(slot.cacheKey, language) : '';
+        const card = (scopedKey ? cardStates[scopedKey]?.card : null) ?? null;
+        out.push({ slot, globalIndex, card });
+      }
+    });
+    return out;
+  }, [slots, cardStates, language]);
 
   // Keep inspected modal synced if user toggles Tenho/Falta while inspecting
   const inspectedSlot =
@@ -710,9 +759,9 @@ export default function App() {
   const sidebarVisibleOnMobile = mobilePanel === 'editor' || mobilePanel === 'search';
 
   return (
-    <div className="min-h-screen overflow-x-hidden flex flex-col bg-[#0B0D12] text-slate-100">
-      {/* Top Bar Contract: 3 zones separated by gap-8 */}
-      <header className="h-14 sm:h-16 px-3 sm:px-6 border-b border-white/10 bg-[#0E1118]/95 backdrop-blur-sm flex items-center justify-between gap-3 sm:gap-6 sticky top-0 z-40">
+    <div className="min-h-screen overflow-x-hidden flex flex-col bg-[#f3f5f9] dark:bg-[#0B0D12] text-slate-900 dark:text-slate-100 transition-colors">
+      {/* Top Bar Contract: 3 zones */}
+      <header className="h-14 sm:h-16 px-3 sm:px-6 border-b border-slate-200 dark:border-white/10 bg-white/95 dark:bg-[#0E1118]/95 backdrop-blur-sm flex items-center justify-between gap-2 sm:gap-6 sticky top-0 z-40">
         {/* Zone 1: Creative Brand Emblem + Wordmark */}
         <a
           href="#binder-workspace"
@@ -720,9 +769,9 @@ export default function App() {
         >
           <span
             aria-hidden="true"
-            className="w-8 h-8 rounded-lg bg-amber-400/12 border border-amber-400/35 flex items-center justify-center group-hover:bg-amber-400/20 transition-colors"
+            className="w-8 h-8 rounded-lg bg-amber-400/20 dark:bg-amber-400/12 border border-amber-500/40 dark:border-amber-400/35 flex items-center justify-center group-hover:bg-amber-400/30 transition-colors"
           >
-            <svg viewBox="0 0 20 20" className="w-4 h-4 text-amber-400" fill="currentColor">
+            <svg viewBox="0 0 20 20" className="w-4 h-4 text-amber-600 dark:text-amber-400" fill="currentColor">
               <rect x="2" y="2" width="4.5" height="6.5" rx="1" />
               <rect x="7.75" y="2" width="4.5" height="6.5" rx="1" />
               <rect x="13.5" y="2" width="4.5" height="6.5" rx="1" opacity="0.55" />
@@ -732,10 +781,10 @@ export default function App() {
             </svg>
           </span>
           <span className="flex flex-col leading-none">
-            <span className="font-display text-lg font-bold tracking-tight text-white">
+            <span className="font-display text-lg font-bold tracking-tight text-slate-900 dark:text-white">
               pokebinder
             </span>
-            <span className="text-[10px] font-medium text-slate-400 tracking-wide hidden sm:block">
+            <span className="text-[10px] font-medium text-slate-500 dark:text-slate-400 tracking-wide hidden sm:block">
               Estúdio de Pastas TCG
             </span>
           </span>
@@ -744,44 +793,64 @@ export default function App() {
         {/* Zone 2: Concise single-line navigation links */}
         <nav
           aria-label="Navegação principal"
-          className="hidden md:flex items-center gap-6 text-sm font-medium text-slate-400"
+          className="hidden md:flex items-center gap-6 text-sm font-medium text-slate-600 dark:text-slate-400"
         >
           <a
             href="#binder-workspace"
             onClick={() => setMobilePanel('binder')}
-            className="hover:text-white transition-colors whitespace-nowrap shrink-0"
+            className="hover:text-slate-900 dark:hover:text-white transition-colors whitespace-nowrap shrink-0"
           >
             Minha Pasta
           </a>
           <button
             type="button"
             onClick={openSearchPanel}
-            className="hover:text-white transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+            className="hover:text-slate-900 dark:hover:text-white transition-colors whitespace-nowrap shrink-0 cursor-pointer"
           >
             Buscar Cartas
           </button>
           <button
             type="button"
             onClick={openListPanel}
-            className="hover:text-white transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+            className="hover:text-slate-900 dark:hover:text-white transition-colors whitespace-nowrap shrink-0 cursor-pointer"
           >
             Lista de Texto
           </button>
           <button
             type="button"
             onClick={handleClearCache}
-            className="hover:text-white transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+            className="hover:text-slate-900 dark:hover:text-white transition-colors whitespace-nowrap shrink-0 cursor-pointer"
           >
             {cacheNotice ?? 'Limpar Cache'}
           </button>
         </nav>
 
-        {/* Zone 3: Primary Action */}
-        <div className="flex items-center shrink-0">
+        {/* Zone 3: Theme Toggle (Noite/Dia) + Primary Action */}
+        <div className="flex items-center gap-2 shrink-0">
+          <button
+            type="button"
+            onClick={() => setTheme((prev) => (prev === 'dark' ? 'light' : 'dark'))}
+            title={theme === 'dark' ? 'Alternar para modo Dia' : 'Alternar para modo Noite'}
+            aria-label={theme === 'dark' ? 'Alternar para modo Dia' : 'Alternar para modo Noite'}
+            className="inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-2 rounded-lg bg-slate-100 hover:bg-slate-200 dark:bg-white/[0.06] dark:hover:bg-white/[0.12] text-slate-700 dark:text-slate-200 border border-slate-300 dark:border-white/10 text-xs font-medium transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+          >
+            {theme === 'dark' ? (
+              <>
+                <Sun className="w-4 h-4 text-amber-400 shrink-0" />
+                <span className="hidden sm:inline">Dia</span>
+              </>
+            ) : (
+              <>
+                <Moon className="w-4 h-4 text-slate-700 shrink-0" />
+                <span className="hidden sm:inline">Noite</span>
+              </>
+            )}
+          </button>
+
           <button
             type="button"
             onClick={() => setIsScannerOpen(true)}
-            className="inline-flex items-center gap-2 px-3.5 sm:px-4 py-2 rounded-lg bg-amber-400 hover:bg-amber-300 text-slate-950 text-xs sm:text-sm font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+            className="inline-flex items-center gap-2 px-3 sm:px-4 py-2 rounded-lg bg-amber-400 hover:bg-amber-300 text-slate-950 text-xs sm:text-sm font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer"
           >
             <Camera className="w-4 h-4 shrink-0" />
             <span className="hidden sm:inline">Escanear Foto (Beta)</span>
@@ -791,15 +860,15 @@ export default function App() {
       </header>
 
       {/* Mobile Panel Switcher */}
-      <div className="lg:hidden border-b border-white/10 bg-[#0E1118] px-4 py-2">
-        <div className="grid grid-cols-3 gap-1 p-1 bg-[#0B0D12] border border-white/10 rounded-lg">
+      <div className="lg:hidden border-b border-slate-200 dark:border-white/10 bg-white dark:bg-[#0E1118] px-4 py-2">
+        <div className="grid grid-cols-3 gap-1 p-1 bg-slate-100 dark:bg-[#0B0D12] border border-slate-200 dark:border-white/10 rounded-lg">
           <button
             type="button"
             onClick={() => setMobilePanel('binder')}
             className={`py-2 text-xs font-semibold rounded-md transition-colors cursor-pointer ${
               mobilePanel === 'binder'
-                ? 'bg-[#1D2333] text-white'
-                : 'text-slate-400 hover:text-slate-200'
+                ? 'bg-white dark:bg-[#1D2333] text-slate-900 dark:text-white shadow-xs dark:shadow-none'
+                : 'text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
             }`}
           >
             Pasta {BINDER_GRID_CONFIGS[gridSize].label}
@@ -813,7 +882,7 @@ export default function App() {
             className={`py-2 text-xs font-semibold rounded-md transition-colors cursor-pointer ${
               mobilePanel === 'search'
                 ? 'bg-amber-400 text-slate-950'
-                : 'text-slate-400 hover:text-slate-200'
+                : 'text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
             }`}
           >
             Buscar Cartas
@@ -826,8 +895,8 @@ export default function App() {
             }}
             className={`py-2 text-xs font-semibold rounded-md transition-colors cursor-pointer ${
               mobilePanel === 'editor'
-                ? 'bg-[#1D2333] text-white'
-                : 'text-slate-400 hover:text-slate-200'
+                ? 'bg-white dark:bg-[#1D2333] text-slate-900 dark:text-white shadow-xs dark:shadow-none'
+                : 'text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
             }`}
           >
             Lista
@@ -871,16 +940,16 @@ export default function App() {
           aria-label="Visualização da pasta"
           className={`${
             mobilePanel === 'binder' ? 'flex' : 'hidden'
-          } lg:flex flex-1 flex-col items-center justify-start px-3 sm:px-6 lg:px-8 py-4 sm:py-6 bg-[radial-gradient(circle_at_top,_rgba(245,158,11,0.06),_transparent_55%)]`}
+          } lg:flex flex-1 flex-col items-center justify-start px-3 sm:px-6 lg:px-8 py-4 sm:py-6 bg-[radial-gradient(circle_at_top,_rgba(245,158,11,0.08),_transparent_55%)] dark:bg-[radial-gradient(circle_at_top,_rgba(245,158,11,0.06),_transparent_55%)]`}
         >
           {/* Unified Binder Studio Control Card */}
-          <div className="w-full max-w-[920px] mb-4 rounded-xl bg-[#10141D] border border-white/10 overflow-hidden">
+          <div className="w-full max-w-[920px] mb-4 rounded-xl bg-white dark:bg-[#10141D] border border-slate-200 dark:border-white/10 shadow-sm dark:shadow-none overflow-hidden">
             {/* Row 1: Binder Selector + Actions + Grid Size */}
             <div className="p-3 flex flex-col md:flex-row md:items-center justify-between gap-3">
               <div className="flex flex-wrap items-center gap-2 min-w-0">
-                <div className="flex items-center gap-1.5 text-xs text-slate-400 shrink-0">
-                  <Layers className="w-4 h-4 text-amber-400" />
-                  <label htmlFor="active-binder-select" className="font-medium text-slate-300">
+                <div className="flex items-center gap-1.5 text-xs text-slate-500 dark:text-slate-400 shrink-0">
+                  <Layers className="w-4 h-4 text-amber-500 dark:text-amber-400" />
+                  <label htmlFor="active-binder-select" className="font-medium text-slate-700 dark:text-slate-300">
                     Pasta:
                   </label>
                 </div>
@@ -889,7 +958,7 @@ export default function App() {
                   id="active-binder-select"
                   value={activeBinder.id}
                   onChange={(e) => handleSelectBinder(e.target.value)}
-                  className="flex-1 min-w-[135px] sm:flex-initial sm:min-w-[165px] sm:max-w-[250px] px-3 py-1.5 rounded-lg bg-[#0B0D12] border border-white/12 focus:border-amber-400 focus:outline-none text-xs font-medium text-white"
+                  className="flex-1 min-w-[135px] sm:flex-initial sm:min-w-[165px] sm:max-w-[250px] px-3 py-1.5 rounded-lg bg-slate-50 dark:bg-[#0B0D12] border border-slate-300 dark:border-white/12 focus:border-amber-400 focus:outline-none text-xs font-medium text-slate-900 dark:text-white"
                 >
                   {binders.map((b) => {
                     const cfg = BINDER_GRID_CONFIGS[b.size];
@@ -915,7 +984,7 @@ export default function App() {
                   onClick={() => setBinderModal({ mode: 'rename', binder: activeBinder })}
                   title="Renomear ou configurar binder"
                   aria-label="Renomear ou configurar binder"
-                  className="p-1.5 rounded-lg bg-white/[0.04] hover:bg-white/[0.1] text-slate-300 hover:text-white border border-white/10 transition-colors cursor-pointer"
+                  className="p-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 dark:bg-white/[0.04] dark:hover:bg-white/[0.1] text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white border border-slate-300 dark:border-white/10 transition-colors cursor-pointer"
                 >
                   <Pencil className="w-3.5 h-3.5" />
                 </button>
@@ -926,7 +995,7 @@ export default function App() {
                     onClick={() => setBinderModal({ mode: 'delete', binder: activeBinder })}
                     title="Excluir binder atual"
                     aria-label="Excluir binder atual"
-                    className="p-1.5 rounded-lg bg-white/[0.04] hover:bg-rose-500/20 text-slate-300 hover:text-rose-300 border border-white/10 transition-colors cursor-pointer"
+                    className="p-1.5 rounded-lg bg-slate-100 hover:bg-rose-500/20 dark:bg-white/[0.04] text-slate-600 dark:text-slate-300 hover:text-rose-600 dark:hover:text-rose-300 border border-slate-300 dark:border-white/10 transition-colors cursor-pointer"
                   >
                     <Trash2 className="w-3.5 h-3.5" />
                   </button>
@@ -935,9 +1004,9 @@ export default function App() {
 
               {/* Grid Size Quick Switcher */}
               <div className="flex flex-wrap items-center gap-2 shrink-0">
-                <span className="text-xs text-slate-400 whitespace-nowrap">Grade:</span>
+                <span className="text-xs text-slate-500 dark:text-slate-400 whitespace-nowrap">Grade:</span>
                 <div
-                  className="inline-flex items-center p-0.5 rounded-lg bg-[#0B0D12] border border-white/10"
+                  className="inline-flex items-center p-0.5 rounded-lg bg-slate-100 dark:bg-[#0B0D12] border border-slate-200 dark:border-white/10"
                   role="group"
                   aria-label="Tamanho da página da binder"
                 >
@@ -951,8 +1020,8 @@ export default function App() {
                         title={cfg.description}
                         className={`px-2 sm:px-2.5 py-1 rounded-md font-mono text-xs transition-colors whitespace-nowrap cursor-pointer ${
                           isActive
-                            ? 'bg-[#1D2333] text-amber-300 font-semibold border border-amber-400/30'
-                            : 'text-slate-400 hover:text-white'
+                            ? 'bg-white dark:bg-[#1D2333] text-amber-700 dark:text-amber-300 font-semibold border border-amber-500/40 dark:border-amber-400/30 shadow-xs dark:shadow-none'
+                            : 'text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
                         }`}
                       >
                         {cfg.label}
@@ -963,35 +1032,47 @@ export default function App() {
               </div>
             </div>
 
-            {/* Row 2: Collection KPIs + Filter Tabs directly above the binder */}
-            <div className="px-3 py-2 bg-[#0D1017] border-t border-white/8 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+            {/* Row 2: Collection KPIs + Missing Links Button + Filter Tabs */}
+            <div className="px-3 py-2 bg-slate-50 dark:bg-[#0D1017] border-t border-slate-200 dark:border-white/8 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
               <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs">
-                <span className="text-slate-300 font-mono tabular-nums">
-                  <strong className="text-white">{totalCards}</strong> cartas
+                <span className="text-slate-600 dark:text-slate-300 font-mono tabular-nums">
+                  <strong className="text-slate-900 dark:text-white">{totalCards}</strong> cartas
                 </span>
-                <span aria-hidden="true" className="text-slate-600">
+                <span aria-hidden="true" className="text-slate-300 dark:text-slate-600">
                   ·
                 </span>
-                <span className="text-emerald-400 font-mono tabular-nums">
+                <span className="text-emerald-600 dark:text-emerald-400 font-mono tabular-nums">
                   <strong>{ownedCards}</strong> Tenho
                 </span>
-                <span aria-hidden="true" className="text-slate-600">
+                <span aria-hidden="true" className="text-slate-300 dark:text-slate-600">
                   ·
                 </span>
-                <span className="text-rose-400 font-mono tabular-nums">
+                <span className="text-rose-600 dark:text-rose-400 font-mono tabular-nums">
                   <strong>{missingCards}</strong> Faltam
                 </span>
-                <span aria-hidden="true" className="text-slate-600">
+                <span aria-hidden="true" className="text-slate-300 dark:text-slate-600">
                   ·
                 </span>
-                <span className="text-amber-300 font-mono tabular-nums font-semibold">
+                <span className="text-amber-600 dark:text-amber-300 font-mono tabular-nums font-semibold">
                   {completionPct}%
                 </span>
+
+                {missingCards > 0 && (
+                  <button
+                    type="button"
+                    onClick={() => setIsMissingLinksOpen(true)}
+                    className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-amber-400/20 hover:bg-amber-400 text-amber-800 dark:text-amber-300 hover:text-slate-950 border border-amber-500/35 dark:border-amber-400/30 text-[11px] font-semibold transition-colors whitespace-nowrap cursor-pointer"
+                    title="Abrir links diretos para comprar cartas faltando na LigaPokémon e MYP Cards"
+                  >
+                    <ShoppingBag className="w-3 h-3 shrink-0" />
+                    <span>Links Faltantes ({missingCards})</span>
+                  </button>
+                )}
               </div>
 
               {/* Quick Filter Tabs */}
               <div
-                className="inline-flex items-center p-0.5 bg-[#0B0D12] border border-white/10 rounded-lg self-start sm:self-auto"
+                className="inline-flex items-center p-0.5 bg-slate-100 dark:bg-[#0B0D12] border border-slate-200 dark:border-white/10 rounded-lg self-start sm:self-auto"
                 role="tablist"
                 aria-label="Filtrar cartas da pasta"
               >
@@ -1002,8 +1083,8 @@ export default function App() {
                   onClick={() => setFilter('all')}
                   className={`px-2.5 py-1 text-[11px] font-medium rounded-md transition-colors whitespace-nowrap cursor-pointer ${
                     filter === 'all'
-                      ? 'bg-[#1D2333] text-white'
-                      : 'text-slate-400 hover:text-slate-200'
+                      ? 'bg-white dark:bg-[#1D2333] text-slate-900 dark:text-white shadow-xs dark:shadow-none'
+                      : 'text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
                   }`}
                 >
                   Todas
@@ -1015,8 +1096,8 @@ export default function App() {
                   onClick={() => setFilter('owned')}
                   className={`px-2.5 py-1 text-[11px] font-medium rounded-md transition-colors whitespace-nowrap cursor-pointer ${
                     filter === 'owned'
-                      ? 'bg-emerald-500/20 text-emerald-300'
-                      : 'text-slate-400 hover:text-slate-200'
+                      ? 'bg-emerald-500/20 text-emerald-700 dark:text-emerald-300'
+                      : 'text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
                   }`}
                 >
                   Tenho
@@ -1028,8 +1109,8 @@ export default function App() {
                   onClick={() => setFilter('missing')}
                   className={`px-2.5 py-1 text-[11px] font-medium rounded-md transition-colors whitespace-nowrap cursor-pointer ${
                     filter === 'missing'
-                      ? 'bg-rose-500/20 text-rose-300'
-                      : 'text-slate-400 hover:text-slate-200'
+                      ? 'bg-rose-500/20 text-rose-700 dark:text-rose-300'
+                      : 'text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
                   }`}
                 >
                   Faltantes
@@ -1039,7 +1120,7 @@ export default function App() {
 
             {/* Thin Progress Bar anchored to bottom of Studio Control Card */}
             <div
-              className="h-1 w-full bg-white/[0.06]"
+              className="h-1 w-full bg-slate-200 dark:bg-white/[0.06]"
               role="progressbar"
               aria-valuenow={completionPct}
               aria-valuemin={0}
@@ -1055,8 +1136,8 @@ export default function App() {
 
           {/* Empty Binder Quick-Start Hint */}
           {totalCards === 0 && (
-            <div className="w-full max-w-[920px] mb-4 px-4 py-2.5 rounded-xl bg-amber-400/8 border border-amber-400/20 flex flex-wrap items-center justify-between gap-2 text-xs">
-              <span className="text-slate-300">
+            <div className="w-full max-w-[920px] mb-4 px-4 py-2.5 rounded-xl bg-amber-400/15 dark:bg-amber-400/8 border border-amber-500/30 dark:border-amber-400/20 flex flex-wrap items-center justify-between gap-2 text-xs">
+              <span className="text-slate-700 dark:text-slate-300">
                 Esta pasta está vazia — busque cartas ao lado, cole sua lista em texto ou escaneie uma foto.
               </span>
               <div className="flex items-center gap-2 shrink-0">
@@ -1070,7 +1151,7 @@ export default function App() {
                 <button
                   type="button"
                   onClick={handleRestoreSample}
-                  className="px-2.5 py-1 rounded-md bg-white/[0.06] hover:bg-white/[0.12] text-slate-200 border border-white/10 cursor-pointer"
+                  className="px-2.5 py-1 rounded-md bg-white hover:bg-slate-100 dark:bg-white/[0.06] dark:hover:bg-white/[0.12] text-slate-800 dark:text-slate-200 border border-slate-300 dark:border-white/10 cursor-pointer"
                 >
                   Modelo 151
                 </button>
@@ -1161,6 +1242,14 @@ export default function App() {
         onCreateBinder={handleCreateBinder}
         onRenameBinder={handleRenameBinder}
         onDeleteBinder={handleDeleteBinder}
+      />
+
+      {/* Missing Cards Marketplace Links Modal */}
+      <MissingLinksModal
+        isOpen={isMissingLinksOpen}
+        onClose={() => setIsMissingLinksOpen(false)}
+        binderName={activeBinder.name}
+        missingSlots={missingSlotsList}
       />
     </div>
   );

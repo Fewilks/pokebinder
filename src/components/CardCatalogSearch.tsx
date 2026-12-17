@@ -8,7 +8,7 @@ import {
   EyeOff,
   AlertCircle,
 } from 'lucide-react';
-import type { CardLanguage, PokemonCardData } from '../types/binder';
+import type { CardCategory, CardLanguage, PokemonCardData } from '../types/binder';
 import {
   fetchTcgdexRarities,
   fetchTcgdexSetsList,
@@ -34,26 +34,37 @@ const LANGUAGE_OPTIONS: Array<{ value: CardLanguage; label: string }> = [
   { value: 'ja', label: 'Japonês (JA)' },
 ];
 
+const CATEGORY_OPTIONS: Array<{ value: CardCategory; label: string }> = [
+  { value: '', label: 'Todas categorias' },
+  { value: 'Pokemon', label: 'Pokémon' },
+  { value: 'Trainer', label: 'Treinador' },
+  { value: 'Energy', label: 'Energias' },
+];
+
 const QUICK_SETS_BY_LANG: Record<CardLanguage, Array<{ id: string; label: string }>> = {
   pt: [
     { id: 'sv03.5', label: '151' },
-    { id: 'sv03', label: 'Obsidian Flames' },
-    { id: 'sv09', label: 'Journey Together' },
+    { id: 'sve', label: 'Energias (SV)' },
     { id: 'base1', label: 'Coleção Básica' },
+    { id: 'neo1', label: 'Neo Genesis' },
+    { id: 'ex1', label: 'EX Rubi & Safira' },
   ],
   en: [
     { id: 'sv03.5', label: '151' },
-    { id: 'sv03', label: 'Obsidian Flames' },
-    { id: 'sv09', label: 'Journey Together' },
+    { id: 'sve', label: 'Energies (SV)' },
     { id: 'base1', label: 'Base Set' },
+    { id: 'neo1', label: 'Neo Genesis' },
+    { id: 'ex1', label: 'EX Ruby & Sapphire' },
   ],
   es: [
     { id: 'sv03.5', label: '151' },
-    { id: 'sv03', label: 'Llamas Obsidianas' },
+    { id: 'sve', label: 'Energías (SV)' },
     { id: 'base1', label: 'Set Base' },
+    { id: 'neo1', label: 'Neo Genesis' },
   ],
   ja: [
     { id: 'sv2a', label: '151 (JP)' },
+    { id: 'sve', label: 'Energies' },
     { id: 'sv3', label: 'Ruler of the Black Flame' },
   ],
 };
@@ -94,11 +105,11 @@ const SearchResultCardItem: React.FC<SearchResultCardItemProps> = ({
   };
 
   return (
-    <div className="rounded-xl bg-[#0B0D12] border border-white/10 overflow-hidden flex flex-col">
+    <div className="rounded-xl bg-slate-50 dark:bg-[#0B0D12] border border-slate-200 dark:border-white/10 overflow-hidden flex flex-col">
       <button
         type="button"
         onClick={onInspect}
-        className="relative aspect-[2.5/3.5] w-full bg-[#141925] overflow-hidden cursor-pointer group"
+        className="relative aspect-[2.5/3.5] w-full bg-slate-200 dark:bg-[#141925] overflow-hidden cursor-pointer group"
         title="Ampliar carta"
       >
         {activeSrc ? (
@@ -112,18 +123,21 @@ const SearchResultCardItem: React.FC<SearchResultCardItemProps> = ({
           />
         ) : (
           <div className="w-full h-full flex flex-col items-center justify-center p-2 text-center">
-            <AlertCircle className="w-5 h-5 text-slate-500 mb-1" />
-            <span className="text-[11px] text-slate-400">{card.name}</span>
+            <AlertCircle className="w-5 h-5 text-slate-400 dark:text-slate-500 mb-1" />
+            <span className="text-[11px] text-slate-600 dark:text-slate-400">{card.name}</span>
           </div>
         )}
       </button>
 
       <div className="p-2.5 flex-1 flex flex-col justify-between gap-2">
         <div>
-          <p className="text-xs font-semibold text-slate-100 truncate" title={card.name}>
+          <p
+            className="text-xs font-semibold text-slate-900 dark:text-slate-100 truncate"
+            title={card.name}
+          >
             {card.name}
           </p>
-          <p className="text-[11px] text-slate-400 font-mono truncate mt-0.5">
+          <p className="text-[11px] text-slate-500 dark:text-slate-400 font-mono truncate mt-0.5">
             {binderLine}
           </p>
           <p className="text-[10px] text-slate-500 truncate mt-0.5">
@@ -131,7 +145,7 @@ const SearchResultCardItem: React.FC<SearchResultCardItemProps> = ({
             {card.rarity ? ` · ${card.rarity}` : ''}
           </p>
           {alreadyInBinder && (
-            <p className="text-[10px] font-medium text-emerald-400 mt-1">
+            <p className="text-[10px] font-medium text-emerald-600 dark:text-emerald-400 mt-1">
               Já está na pasta
             </p>
           )}
@@ -154,7 +168,7 @@ const SearchResultCardItem: React.FC<SearchResultCardItemProps> = ({
           <button
             type="button"
             onClick={() => handleAddClick(true)}
-            className="inline-flex items-center justify-center gap-1 px-2 py-1.5 rounded-md bg-white/[0.06] hover:bg-rose-600 text-slate-200 hover:text-white border border-white/10 text-[11px] font-medium transition-colors whitespace-nowrap cursor-pointer"
+            className="inline-flex items-center justify-center gap-1 px-2 py-1.5 rounded-md bg-white hover:bg-rose-600 dark:bg-white/[0.06] dark:hover:bg-rose-600 text-slate-700 dark:text-slate-200 hover:text-white border border-slate-300 dark:border-white/10 text-[11px] font-medium transition-colors whitespace-nowrap cursor-pointer"
           >
             {justAdded === 'missing' ? (
               <Check className="w-3 h-3" />
@@ -180,6 +194,7 @@ export const CardCatalogSearch: React.FC<CardCatalogSearchProps> = ({
   const [query, setQuery] = React.useState('');
   const [selectedSetId, setSelectedSetId] = React.useState('');
   const [selectedRarity, setSelectedRarity] = React.useState('');
+  const [selectedCategory, setSelectedCategory] = React.useState<CardCategory>('');
 
   const [setsList, setSetsList] = React.useState<TcgdexSetSummary[]>([]);
   const [raritiesList, setRaritiesList] = React.useState<string[]>([]);
@@ -191,7 +206,6 @@ export const CardCatalogSearch: React.FC<CardCatalogSearchProps> = ({
   const [hasSearched, setHasSearched] = React.useState(false);
   const [lastAddedNotice, setLastAddedNotice] = React.useState<string | null>(null);
 
-  // Load collections (sets) & rarities whenever language changes
   React.useEffect(() => {
     let cancelled = false;
     setIsLoadingFilters(true);
@@ -216,10 +230,9 @@ export const CardCatalogSearch: React.FC<CardCatalogSearchProps> = ({
     };
   }, [language]);
 
-  // Execute debounced catalog search
   React.useEffect(() => {
     const trimmed = query.trim();
-    if (!trimmed && !selectedSetId && !selectedRarity) {
+    if (!trimmed && !selectedSetId && !selectedRarity && !selectedCategory) {
       setResults([]);
       setTotalMatched(0);
       setHasSearched(false);
@@ -235,6 +248,7 @@ export const CardCatalogSearch: React.FC<CardCatalogSearchProps> = ({
         query: trimmed,
         setId: selectedSetId,
         rarity: selectedRarity,
+        category: selectedCategory,
         lang: language,
       })
         .then((res) => {
@@ -258,12 +272,13 @@ export const CardCatalogSearch: React.FC<CardCatalogSearchProps> = ({
       cancelled = true;
       window.clearTimeout(timer);
     };
-  }, [query, selectedSetId, selectedRarity, language]);
+  }, [query, selectedSetId, selectedRarity, selectedCategory, language]);
 
   const handleResetFilters = () => {
     setQuery('');
     setSelectedSetId('');
     setSelectedRarity('');
+    setSelectedCategory('');
   };
 
   const isCardInBinder = (card: PokemonCardData): boolean => {
@@ -302,34 +317,37 @@ export const CardCatalogSearch: React.FC<CardCatalogSearchProps> = ({
           type="text"
           value={query}
           onChange={(e) => setQuery(e.target.value)}
-          placeholder="Buscar por nome ou nº (ex: Charizard, 006)..."
+          placeholder="Buscar carta ou energia (ex: Charizard, Energia de Fogo)..."
           aria-label="Buscar carta por nome ou número"
-          className="w-full pl-9 pr-8 py-2 rounded-lg bg-[#0B0D12] border border-white/12 focus:border-amber-400 focus:outline-none focus:ring-2 focus:ring-amber-400/20 text-xs text-slate-100 placeholder:text-slate-500"
+          className="w-full pl-9 pr-8 py-2 rounded-lg bg-slate-50 dark:bg-[#0B0D12] border border-slate-300 dark:border-white/12 focus:border-amber-400 focus:outline-none focus:ring-2 focus:ring-amber-400/20 text-xs text-slate-900 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500"
         />
         {query && (
           <button
             type="button"
             onClick={() => setQuery('')}
             aria-label="Limpar busca"
-            className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-white cursor-pointer"
+            className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-900 dark:hover:text-white cursor-pointer"
           >
             <X className="w-3.5 h-3.5" />
           </button>
         )}
       </div>
 
-      {/* Filters: Idioma, Coleção, Raridade */}
+      {/* Filters: Idioma, Categoria, Raridade, Coleção */}
       <div className="mt-3 space-y-2">
         <div className="grid grid-cols-2 gap-2">
           <div>
-            <label htmlFor="catalog-lang" className="block text-[11px] text-slate-400 mb-1">
+            <label
+              htmlFor="catalog-lang"
+              className="block text-[11px] text-slate-500 dark:text-slate-400 mb-1"
+            >
               Idioma
             </label>
             <select
               id="catalog-lang"
               value={language}
               onChange={(e) => onLanguageChange(e.target.value as CardLanguage)}
-              className="w-full px-2.5 py-1.5 rounded-md bg-[#0B0D12] border border-white/12 focus:border-amber-400 focus:outline-none text-xs text-slate-100"
+              className="w-full px-2.5 py-1.5 rounded-md bg-slate-50 dark:bg-[#0B0D12] border border-slate-300 dark:border-white/12 focus:border-amber-400 focus:outline-none text-xs text-slate-900 dark:text-slate-100"
             >
               {LANGUAGE_OPTIONS.map((opt) => (
                 <option key={opt.value} value={opt.value}>
@@ -340,7 +358,58 @@ export const CardCatalogSearch: React.FC<CardCatalogSearchProps> = ({
           </div>
 
           <div>
-            <label htmlFor="catalog-rarity" className="block text-[11px] text-slate-400 mb-1">
+            <label
+              htmlFor="catalog-category"
+              className="block text-[11px] text-slate-500 dark:text-slate-400 mb-1"
+            >
+              Categoria
+            </label>
+            <select
+              id="catalog-category"
+              value={selectedCategory}
+              onChange={(e) => setSelectedCategory(e.target.value as CardCategory)}
+              className="w-full px-2.5 py-1.5 rounded-md bg-slate-50 dark:bg-[#0B0D12] border border-slate-300 dark:border-white/12 focus:border-amber-400 focus:outline-none text-xs text-slate-900 dark:text-slate-100"
+            >
+              {CATEGORY_OPTIONS.map((opt) => (
+                <option key={opt.value || 'all'} value={opt.value}>
+                  {opt.label}
+                </option>
+              ))}
+            </select>
+          </div>
+        </div>
+
+        <div className="grid grid-cols-2 gap-2">
+          <div>
+            <label
+              htmlFor="catalog-set"
+              className="block text-[11px] text-slate-500 dark:text-slate-400 mb-1"
+            >
+              Coleção (Set)
+            </label>
+            <select
+              id="catalog-set"
+              value={selectedSetId}
+              onChange={(e) => setSelectedSetId(e.target.value)}
+              disabled={isLoadingFilters}
+              className="w-full px-2.5 py-1.5 rounded-md bg-slate-50 dark:bg-[#0B0D12] border border-slate-300 dark:border-white/12 focus:border-amber-400 focus:outline-none text-xs text-slate-900 dark:text-slate-100 disabled:opacity-50"
+            >
+              <option value="">
+                {isLoadingFilters ? 'Carregando…' : 'Todas coleções'}
+              </option>
+              {setsList.map((set) => (
+                <option key={set.id} value={set.id}>
+                  {set.name} ({set.id})
+                </option>
+              ))}
+            </select>
+          </div>
+
+          <div>
+            <label
+              htmlFor="catalog-rarity"
+              className="block text-[11px] text-slate-500 dark:text-slate-400 mb-1"
+            >
               Raridade
             </label>
             <select
@@ -348,9 +417,9 @@ export const CardCatalogSearch: React.FC<CardCatalogSearchProps> = ({
               value={selectedRarity}
               onChange={(e) => setSelectedRarity(e.target.value)}
               disabled={isLoadingFilters}
-              className="w-full px-2.5 py-1.5 rounded-md bg-[#0B0D12] border border-white/12 focus:border-amber-400 focus:outline-none text-xs text-slate-100 disabled:opacity-50"
+              className="w-full px-2.5 py-1.5 rounded-md bg-slate-50 dark:bg-[#0B0D12] border border-slate-300 dark:border-white/12 focus:border-amber-400 focus:outline-none text-xs text-slate-900 dark:text-slate-100 disabled:opacity-50"
             >
-              <option value="">Todas as raridades</option>
+              <option value="">Todas raridades</option>
               {raritiesList.map((rar) => (
                 <option key={rar} value={rar}>
                   {rar}
@@ -359,47 +428,25 @@ export const CardCatalogSearch: React.FC<CardCatalogSearchProps> = ({
             </select>
           </div>
         </div>
-
-        <div>
-          <label htmlFor="catalog-set" className="block text-[11px] text-slate-400 mb-1">
-            Coleção (Set)
-          </label>
-          <select
-            id="catalog-set"
-            value={selectedSetId}
-            onChange={(e) => setSelectedSetId(e.target.value)}
-            disabled={isLoadingFilters}
-            className="w-full px-2.5 py-1.5 rounded-md bg-[#0B0D12] border border-white/12 focus:border-amber-400 focus:outline-none text-xs text-slate-100 disabled:opacity-50"
-          >
-            <option value="">
-              {isLoadingFilters ? 'Carregando coleções…' : 'Todas as coleções'}
-            </option>
-            {setsList.map((set) => (
-              <option key={set.id} value={set.id}>
-                {set.name} ({set.id})
-              </option>
-            ))}
-          </select>
-        </div>
       </div>
 
       {/* Results Header */}
-      <div className="mt-3 pt-3 border-t border-white/8 flex items-center justify-between text-xs">
-        <span className="text-slate-400 font-mono tabular-nums">
+      <div className="mt-3 pt-3 border-t border-slate-200 dark:border-white/8 flex items-center justify-between text-xs">
+        <span className="text-slate-500 dark:text-slate-400 font-mono tabular-nums">
           {isSearching
             ? 'Buscando cartas…'
             : hasSearched
             ? `${totalMatched} encontrada${totalMatched === 1 ? '' : 's'}${
                 totalMatched > results.length ? ` (exibindo ${results.length})` : ''
               }`
-            : 'Explore por nome, coleção ou raridade'}
+            : 'Explore cartas, antigas ou energias'}
         </span>
 
-        {(query || selectedSetId || selectedRarity) && (
+        {(query || selectedSetId || selectedRarity || selectedCategory) && (
           <button
             type="button"
             onClick={handleResetFilters}
-            className="text-amber-400 hover:text-amber-300 text-xs font-medium cursor-pointer"
+            className="text-amber-600 dark:text-amber-400 hover:text-amber-500 dark:hover:text-amber-300 text-xs font-medium cursor-pointer"
           >
             Limpar filtros
           </button>
@@ -408,12 +455,12 @@ export const CardCatalogSearch: React.FC<CardCatalogSearchProps> = ({
 
       {lastAddedNotice && (
         <div className="mt-2.5 px-3 py-2 rounded-lg bg-emerald-500/12 border border-emerald-500/30 flex items-center justify-between gap-2 text-xs">
-          <span className="text-emerald-300 truncate">{lastAddedNotice}</span>
+          <span className="text-emerald-700 dark:text-emerald-300 truncate">{lastAddedNotice}</span>
           {onViewBinder && (
             <button
               type="button"
               onClick={onViewBinder}
-              className="lg:hidden font-semibold text-amber-300 hover:text-amber-200 whitespace-nowrap shrink-0 cursor-pointer"
+              className="lg:hidden font-semibold text-amber-600 dark:text-amber-300 hover:text-amber-500 whitespace-nowrap shrink-0 cursor-pointer"
             >
               Ver na Pasta
             </button>
@@ -422,30 +469,37 @@ export const CardCatalogSearch: React.FC<CardCatalogSearchProps> = ({
       )}
 
       {/* Results Area */}
-      <div className="mt-3 flex-1 overflow-y-auto pr-1 min-h-[260px] max-h-[58dvh] lg:max-h-[calc(100vh-330px)]">
+      <div className="mt-3 flex-1 overflow-y-auto pr-1 min-h-[260px] max-h-[58dvh] lg:max-h-[calc(100vh-345px)]">
         {isSearching && (
-          <div className="h-44 flex flex-col items-center justify-center text-slate-400 text-xs gap-2">
-            <Loader2 className="w-5 h-5 text-amber-400 animate-spin" />
+          <div className="h-44 flex flex-col items-center justify-center text-slate-500 dark:text-slate-400 text-xs gap-2">
+            <Loader2 className="w-5 h-5 text-amber-500 dark:text-amber-400 animate-spin" />
             <span>Consultando catálogo em alta definição…</span>
           </div>
         )}
 
         {!isSearching && !hasSearched && (
           <div className="space-y-3 py-2">
-            <p className="text-xs text-slate-400 leading-relaxed">
-              Digite o nome de um Pokémon/Treinador ou selecione uma coleção e raridade acima para adicionar cartas diretamente na sua pasta.
+            <p className="text-xs text-slate-600 dark:text-slate-400 leading-relaxed">
+              Digite o nome de um Pokémon, Treinador ou Energia, ou escolha uma coleção clássica ou moderna abaixo.
             </p>
             <div>
-              <p className="text-[11px] font-medium text-slate-300 mb-2">
-                Coleções populares:
+              <p className="text-[11px] font-medium text-slate-700 dark:text-slate-300 mb-2">
+                Acesso rápido (Clássicas &amp; Energias):
               </p>
               <div className="flex flex-wrap gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => setSelectedCategory('Energy')}
+                  className="px-2.5 py-1.5 rounded-md bg-amber-400/15 hover:bg-amber-400/25 border border-amber-500/35 text-xs font-semibold text-amber-700 dark:text-amber-300 transition-colors cursor-pointer"
+                >
+                  Todas Energias
+                </button>
                 {quickSets.map((qs) => (
                   <button
                     key={qs.id}
                     type="button"
                     onClick={() => setSelectedSetId(qs.id)}
-                    className="px-2.5 py-1.5 rounded-md bg-[#0B0D12] hover:bg-white/[0.08] border border-white/10 text-xs text-slate-200 transition-colors cursor-pointer"
+                    className="px-2.5 py-1.5 rounded-md bg-slate-100 hover:bg-slate-200 dark:bg-[#0B0D12] dark:hover:bg-white/[0.08] border border-slate-200 dark:border-white/10 text-xs text-slate-800 dark:text-slate-200 transition-colors cursor-pointer"
                   >
                     {qs.label}
                   </button>
@@ -456,8 +510,10 @@ export const CardCatalogSearch: React.FC<CardCatalogSearchProps> = ({
         )}
 
         {!isSearching && hasSearched && results.length === 0 && (
-          <div className="h-40 flex flex-col items-center justify-center text-center px-4 text-xs text-slate-400">
-            <p className="font-medium text-slate-200">Nenhuma carta encontrada</p>
+          <div className="h-40 flex flex-col items-center justify-center text-center px-4 text-xs text-slate-500 dark:text-slate-400">
+            <p className="font-medium text-slate-800 dark:text-slate-200">
+              Nenhuma carta encontrada
+            </p>
             <p className="mt-1">
               Tente outro termo, mude o idioma para Inglês (EN) ou remova o filtro de raridade.
             </p>

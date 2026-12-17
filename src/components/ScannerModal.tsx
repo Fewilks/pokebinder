@@ -176,27 +176,27 @@ export const ScannerModal: React.FC<ScannerModalProps> = ({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-sm p-3 sm:p-4"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 dark:bg-black/80 backdrop-blur-sm p-3 sm:p-4"
       role="dialog"
       aria-modal="true"
       aria-labelledby="scanner-modal-title"
       onClick={onClose}
     >
       <div
-        className="w-full max-w-4xl max-h-[92dvh] overflow-y-auto rounded-2xl bg-[#121620] border border-white/12 shadow-2xl flex flex-col"
+        className="w-full max-w-4xl max-h-[92dvh] overflow-y-auto rounded-2xl bg-white dark:bg-[#121620] border border-slate-200 dark:border-white/12 shadow-2xl flex flex-col"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Modal Header */}
-        <div className="px-4 sm:px-6 py-4 border-b border-white/10 flex items-center justify-between gap-4">
+        <div className="px-4 sm:px-6 py-4 border-b border-slate-200 dark:border-white/10 flex items-center justify-between gap-4">
           <div className="flex items-center gap-3">
-            <div className="w-9 h-9 rounded-lg bg-amber-400/15 border border-amber-400/30 flex items-center justify-center shrink-0">
-              <Camera className="w-4 h-4 text-amber-400" />
+            <div className="w-9 h-9 rounded-lg bg-amber-400/20 dark:bg-amber-400/15 border border-amber-500/35 dark:border-amber-400/30 flex items-center justify-center shrink-0">
+              <Camera className="w-4 h-4 text-amber-600 dark:text-amber-400" />
             </div>
             <div>
-              <h2 id="scanner-modal-title" className="text-base font-semibold text-white">
+              <h2 id="scanner-modal-title" className="text-base font-semibold text-slate-900 dark:text-white">
                 Escanear Foto da Binder (Beta)
               </h2>
-              <p className="text-xs text-slate-400">
+              <p className="text-xs text-slate-500 dark:text-slate-400">
                 Envie uma foto nítida de uma página 3x3 real para identificar os 9 bolsos automaticamente.
               </p>
             </div>
@@ -206,7 +206,7 @@ export const ScannerModal: React.FC<ScannerModalProps> = ({
             type="button"
             onClick={onClose}
             aria-label="Fechar scanner"
-            className="p-2 rounded-lg text-slate-400 hover:text-white hover:bg-white/[0.06] transition-colors cursor-pointer"
+            className="p-2 rounded-lg text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-white/[0.06] transition-colors cursor-pointer"
           >
             <X className="w-5 h-5" />
           </button>
@@ -230,15 +230,15 @@ export const ScannerModal: React.FC<ScannerModalProps> = ({
               onClick={() => fileInputRef.current?.click()}
               className={`border-2 border-dashed rounded-xl p-10 flex flex-col items-center justify-center text-center cursor-pointer transition-colors ${
                 isDraggingFile
-                  ? 'border-amber-400 bg-amber-400/10'
-                  : 'border-white/15 bg-[#0B0D12] hover:border-amber-400/50 hover:bg-[#0E1119]'
+                  ? 'border-amber-500 dark:border-amber-400 bg-amber-400/10'
+                  : 'border-slate-300 dark:border-white/15 bg-slate-50 dark:bg-[#0B0D12] hover:border-amber-500 dark:hover:border-amber-400/50 hover:bg-slate-100 dark:hover:bg-[#0E1119]'
               }`}
             >
-              <Upload className="w-9 h-9 text-amber-400 mb-3" />
-              <p className="text-sm font-medium text-slate-100">
+              <Upload className="w-9 h-9 text-amber-500 dark:text-amber-400 mb-3" />
+              <p className="text-sm font-medium text-slate-900 dark:text-slate-100">
                 Clique para selecionar ou arraste a foto da página 3x3
               </p>
-              <p className="text-xs text-slate-400 mt-1.5">
+              <p className="text-xs text-slate-500 dark:text-slate-400 mt-1.5">
                 Formatos aceitos: PNG, JPG ou WEBP · Boa iluminação ajuda a ler o código e arte da carta
               </p>
               <input
@@ -257,17 +257,17 @@ export const ScannerModal: React.FC<ScannerModalProps> = ({
               {/* Left: Uploaded Image + Trigger */}
               <div className="space-y-3">
                 <div className="flex items-center justify-between">
-                  <span className="text-xs font-medium text-slate-300">Foto enviada</span>
+                  <span className="text-xs font-medium text-slate-700 dark:text-slate-300">Foto enviada</span>
                   <button
                     type="button"
                     onClick={handleReset}
-                    className="text-xs text-slate-400 hover:text-white underline cursor-pointer"
+                    className="text-xs text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white underline cursor-pointer"
                   >
                     Trocar imagem
                   </button>
                 </div>
 
-                <div className="rounded-xl overflow-hidden bg-[#0B0D12] border border-white/10 aspect-[4/4.5] flex items-center justify-center">
+                <div className="rounded-xl overflow-hidden bg-slate-100 dark:bg-[#0B0D12] border border-slate-200 dark:border-white/10 aspect-[4/4.5] flex items-center justify-center">
                   <img
                     src={previewUrl}
                     alt="Pré-visualização da página 3x3 da binder"
@@ -298,14 +298,14 @@ export const ScannerModal: React.FC<ScannerModalProps> = ({
               {/* Right: Preview 3x3 Results & Editable List */}
               <div className="space-y-4">
                 <div className="flex items-center justify-between">
-                  <span className="text-xs font-medium text-slate-300">
+                  <span className="text-xs font-medium text-slate-700 dark:text-slate-300">
                     Resultado dos 9 bolsos (da esquerda para direita)
                   </span>
                   {detectedLines && (
                     <button
                       type="button"
                       onClick={handleRefreshThumbnails}
-                      className="inline-flex items-center gap-1 text-xs text-amber-400 hover:text-amber-300 cursor-pointer"
+                      className="inline-flex items-center gap-1 text-xs text-amber-600 dark:text-amber-400 hover:text-amber-700 dark:hover:text-amber-300 cursor-pointer"
                     >
                       <RefreshCw className="w-3 h-3" />
                       <span>Atualizar preview</span>
@@ -314,15 +314,15 @@ export const ScannerModal: React.FC<ScannerModalProps> = ({
                 </div>
 
                 {errorMsg && (
-                  <div className="p-3.5 rounded-lg bg-rose-500/10 border border-rose-500/30 flex items-start gap-2.5 text-xs text-rose-200">
-                    <AlertTriangle className="w-4 h-4 text-rose-400 shrink-0 mt-0.5" />
+                  <div className="p-3.5 rounded-lg bg-rose-500/10 border border-rose-500/30 flex items-start gap-2.5 text-xs text-rose-700 dark:text-rose-200">
+                    <AlertTriangle className="w-4 h-4 text-rose-500 dark:text-rose-400 shrink-0 mt-0.5" />
                     <span>{errorMsg}</span>
                   </div>
                 )}
 
                 {!detectedLines && !isScanning && !errorMsg && (
-                  <div className="rounded-xl bg-[#0B0D12] border border-white/10 p-6 text-center text-xs text-slate-400 leading-relaxed">
-                    Clique em <strong className="text-slate-200">&ldquo;Identificar Cartas com IA&rdquo;</strong> para detectar automaticamente os códigos <code className="font-mono text-amber-400">SET_ID NUMERO</code> de cada bolso e conferir antes de adicionar à sua pasta.
+                  <div className="rounded-xl bg-slate-50 dark:bg-[#0B0D12] border border-slate-200 dark:border-white/10 p-6 text-center text-xs text-slate-500 dark:text-slate-400 leading-relaxed">
+                    Clique em <strong className="text-slate-900 dark:text-slate-200">&ldquo;Identificar Cartas com IA&rdquo;</strong> para detectar automaticamente os códigos <code className="font-mono text-amber-600 dark:text-amber-400">SET_ID NUMERO</code> de cada bolso e conferir antes de adicionar à sua pasta.
                   </div>
                 )}
 
@@ -331,9 +331,9 @@ export const ScannerModal: React.FC<ScannerModalProps> = ({
                     {Array.from({ length: 9 }, (_, i) => (
                       <div
                         key={i}
-                        className="aspect-[2.5/3.5] rounded-lg bg-[#0B0D12] border border-white/10 flex flex-col items-center justify-center animate-pulse"
+                        className="aspect-[2.5/3.5] rounded-lg bg-slate-100 dark:bg-[#0B0D12] border border-slate-200 dark:border-white/10 flex flex-col items-center justify-center animate-pulse"
                       >
-                        <Loader2 className="w-4 h-4 text-amber-400 animate-spin" />
+                        <Loader2 className="w-4 h-4 text-amber-500 dark:text-amber-400 animate-spin" />
                         <span className="mt-1 font-mono text-[10px] text-slate-500">
                           Bolso {i + 1}
                         </span>
@@ -352,12 +352,12 @@ export const ScannerModal: React.FC<ScannerModalProps> = ({
                         return (
                           <div
                             key={idx}
-                            className="aspect-[2.5/3.5] rounded-lg bg-[#0B0D12] border border-white/10 overflow-hidden relative flex items-center justify-center"
+                            className="aspect-[2.5/3.5] rounded-lg bg-slate-100 dark:bg-[#0B0D12] border border-slate-200 dark:border-white/10 overflow-hidden relative flex items-center justify-center"
                           >
                             {isVazio ? (
                               <span className="font-mono text-[10px] text-slate-500">VAZIO</span>
                             ) : preview?.loading ? (
-                              <Loader2 className="w-4 h-4 text-amber-400 animate-spin" />
+                              <Loader2 className="w-4 h-4 text-amber-500 dark:text-amber-400 animate-spin" />
                             ) : preview?.card ? (
                               <img
                                 src={preview.card.images.small}
@@ -374,11 +374,11 @@ export const ScannerModal: React.FC<ScannerModalProps> = ({
                                 className="w-full h-full object-cover"
                               />
                             ) : (
-                              <span className="font-mono text-[10px] text-slate-400 px-1 text-center break-all">
+                              <span className="font-mono text-[10px] text-slate-500 dark:text-slate-400 px-1 text-center break-all">
                                 {line}
                               </span>
                             )}
-                            <span className="absolute top-1 left-1 px-1 rounded bg-black/75 font-mono text-[9px] text-slate-300 tabular-nums">
+                            <span className="absolute top-1 left-1 px-1 rounded bg-black/75 font-mono text-[9px] text-slate-200 tabular-nums">
                               {idx + 1}
                             </span>
                           </div>
@@ -395,7 +395,7 @@ export const ScannerModal: React.FC<ScannerModalProps> = ({
                           value={line}
                           onChange={(e) => handleLineEdit(idx, e.target.value)}
                           aria-label={`Slot ${idx + 1}`}
-                          className="w-full px-2 py-1.5 rounded-md bg-[#0B0D12] border border-white/12 focus:border-amber-400 focus:outline-none font-mono text-[11px] text-slate-100"
+                          className="w-full px-2 py-1.5 rounded-md bg-slate-50 dark:bg-[#0B0D12] border border-slate-300 dark:border-white/12 focus:border-amber-400 focus:outline-none font-mono text-[11px] text-slate-900 dark:text-slate-100"
                         />
                       ))}
                     </div>
@@ -419,7 +419,7 @@ export const ScannerModal: React.FC<ScannerModalProps> = ({
                           onReplaceCurrentPage(detectedLines);
                           onClose();
                         }}
-                        className="inline-flex items-center justify-center px-3.5 py-2.5 rounded-lg bg-white/[0.06] hover:bg-white/[0.12] text-slate-100 text-xs font-medium border border-white/10 transition-colors whitespace-nowrap cursor-pointer"
+                        className="inline-flex items-center justify-center px-3.5 py-2.5 rounded-lg bg-slate-100 hover:bg-slate-200 dark:bg-white/[0.06] dark:hover:bg-white/[0.12] text-slate-900 dark:text-slate-100 text-xs font-medium border border-slate-300 dark:border-white/10 transition-colors whitespace-nowrap cursor-pointer"
                       >
                         Substituir Página {currentPageNumber}
                       </button>

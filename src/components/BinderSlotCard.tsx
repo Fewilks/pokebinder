@@ -121,23 +121,23 @@ export const BinderSlotCard: React.FC<BinderSlotCardProps> = ({
         isDragging ? 'opacity-35 scale-[0.96]' : 'opacity-100'
       } ${isDimmedByFilter ? 'opacity-25' : ''} ${
         isDragOver
-          ? 'ring-2 ring-amber-400 border-amber-400 bg-amber-400/10 scale-[1.02] z-10'
+          ? 'ring-2 ring-amber-400 border-amber-400 bg-amber-400/15 scale-[1.02] z-10'
           : isEmpty
-          ? 'border border-dashed border-white/12 bg-white/[0.025] hover:border-white/25 hover:bg-white/[0.04]'
-          : 'border border-white/12 bg-[#161B26] hover:border-white/25 shadow-[0_8px_24px_rgba(0,0,0,0.45)]'
+          ? 'border border-dashed border-slate-300 dark:border-white/12 bg-white/60 dark:bg-white/[0.025] hover:border-slate-400 dark:hover:border-white/25 hover:bg-white dark:hover:bg-white/[0.04]'
+          : 'border border-slate-300 dark:border-white/12 bg-white dark:bg-[#161B26] hover:border-slate-400 dark:hover:border-white/25 shadow-[0_8px_20px_rgba(15,23,42,0.12)] dark:shadow-[0_8px_24px_rgba(0,0,0,0.45)]'
       }`}
     >
 
       {/* Empty Pocket */}
       {isEmpty && (
         <div className="relative h-full w-full flex flex-col items-center justify-center p-3 text-center">
-          <span className="font-mono text-lg sm:text-xl font-semibold text-slate-600/80 tabular-nums">
+          <span className="font-mono text-lg sm:text-xl font-semibold text-slate-400 dark:text-slate-600/80 tabular-nums">
             #{String(globalIndex + 1).padStart(2, '0')}
           </span>
           <span className="mt-1 text-[11px] font-medium text-slate-500 tracking-wide">
             VAZIO
           </span>
-          <span className="mt-3 text-[10px] text-slate-600 font-mono hidden sm:block">
+          <span className="mt-3 text-[10px] text-slate-400 dark:text-slate-600 font-mono hidden sm:block">
             Bolso {pocketNumberOnPage}/{slotsPerPage}
           </span>
         </div>
@@ -145,10 +145,10 @@ export const BinderSlotCard: React.FC<BinderSlotCardProps> = ({
 
       {/* Loading State */}
       {!isEmpty && slotState.status === 'loading' && (
-        <div className="relative h-full w-full rounded-xl overflow-hidden bg-[#161B26] flex flex-col items-center justify-center p-3 text-center">
-          <div className="absolute inset-0 bg-gradient-to-r from-transparent via-white/[0.04] to-transparent animate-pulse" />
-          <Loader2 className="w-6 h-6 text-amber-400 animate-spin mb-2" />
-          <span className="font-mono text-xs text-slate-300 truncate max-w-full px-2">
+        <div className="relative h-full w-full rounded-xl overflow-hidden bg-slate-100 dark:bg-[#161B26] flex flex-col items-center justify-center p-3 text-center">
+          <div className="absolute inset-0 bg-gradient-to-r from-transparent via-slate-300/30 dark:via-white/[0.04] to-transparent animate-pulse" />
+          <Loader2 className="w-6 h-6 text-amber-500 dark:text-amber-400 animate-spin mb-2" />
+          <span className="font-mono text-xs text-slate-700 dark:text-slate-300 truncate max-w-full px-2">
             {slotLabel}
           </span>
           <span className="text-[11px] text-slate-500 mt-1">Buscando carta…</span>
@@ -163,11 +163,11 @@ export const BinderSlotCard: React.FC<BinderSlotCardProps> = ({
         !allImagesFailed && (
           <div
             onClick={() => onInspectCard(slotState.card!, slot, globalIndex)}
-            className="relative h-full w-full rounded-xl overflow-hidden cursor-pointer active:cursor-grabbing bg-[#131823]"
+            className="relative h-full w-full rounded-xl overflow-hidden cursor-pointer active:cursor-grabbing bg-slate-100 dark:bg-[#131823]"
           >
             {isPokedexArtwork ? (
-              <div className="w-full h-full flex flex-col justify-between p-3 bg-gradient-to-b from-[#1D2436] via-[#141926] to-[#0D1018]">
-                <div className="flex items-center justify-between text-[10px] font-mono text-slate-400">
+              <div className="w-full h-full flex flex-col justify-between p-3 bg-gradient-to-b from-slate-100 via-slate-50 to-slate-200 dark:from-[#1D2436] dark:via-[#141926] dark:to-[#0D1018]">
+                <div className="flex items-center justify-between text-[10px] font-mono text-slate-600 dark:text-slate-400">
                   <span className="truncate">{slotState.card.name}</span>
                   <span className="tabular-nums">#{slotState.card.number}</span>
                 </div>
@@ -181,7 +181,7 @@ export const BinderSlotCard: React.FC<BinderSlotCardProps> = ({
                     isMissing ? 'card-missing-bw opacity-75' : 'group-hover:scale-105'
                   }`}
                 />
-                <div className="text-[10px] font-mono text-amber-300/80 text-center truncate">
+                <div className="text-[10px] font-mono text-amber-700 dark:text-amber-300/80 text-center truncate">
                   {slotState.card.set.name}
                 </div>
               </div>
@@ -281,7 +281,7 @@ export const BinderSlotCard: React.FC<BinderSlotCardProps> = ({
         (slotState.status === 'not_found' ||
           slotState.status === 'error' ||
           allImagesFailed) && (
-          <div className="relative h-full w-full rounded-xl overflow-hidden bg-gradient-to-b from-[#1A2030] to-[#111520] p-3 flex flex-col items-center justify-between text-center cursor-grab active:cursor-grabbing">
+          <div className="relative h-full w-full rounded-xl overflow-hidden bg-gradient-to-b from-slate-100 to-slate-200 dark:from-[#1A2030] dark:to-[#111520] p-3 flex flex-col items-center justify-between text-center cursor-grab active:cursor-grabbing">
             <div className="w-full flex items-center justify-between z-30">
               <span className="font-mono text-[10px] text-slate-500 tabular-nums">
                 #{String(globalIndex + 1).padStart(2, '0')}
@@ -293,20 +293,20 @@ export const BinderSlotCard: React.FC<BinderSlotCardProps> = ({
                   onClearSlot(globalIndex);
                 }}
                 title="Esvaziar bolso"
-                className="p-1 rounded bg-white/[0.06] hover:bg-rose-500/20 text-slate-400 hover:text-rose-300 transition-colors cursor-pointer"
+                className="p-1 rounded bg-slate-200 dark:bg-white/[0.06] hover:bg-rose-500/20 text-slate-500 dark:text-slate-400 hover:text-rose-600 dark:hover:text-rose-300 transition-colors cursor-pointer"
               >
                 <X className="w-3 h-3" />
               </button>
             </div>
 
             <div className="flex flex-col items-center px-1">
-              <div className="w-10 h-10 rounded-full bg-white/[0.05] border border-white/10 flex items-center justify-center mb-2">
-                <AlertCircle className="w-5 h-5 text-amber-400" />
+              <div className="w-10 h-10 rounded-full bg-white dark:bg-white/[0.05] border border-slate-300 dark:border-white/10 flex items-center justify-center mb-2">
+                <AlertCircle className="w-5 h-5 text-amber-500 dark:text-amber-400" />
               </div>
-              <p className="font-mono text-xs font-semibold text-slate-100 break-all">
+              <p className="font-mono text-xs font-semibold text-slate-900 dark:text-slate-100 break-all">
                 {slotState.card?.name || slotLabel}
               </p>
-              <p className="text-[11px] text-slate-400 mt-1 leading-snug">
+              <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-1 leading-snug">
                 {slotState.status === 'error'
                   ? 'Erro ao consultar cache'
                   : allImagesFailed
@@ -328,7 +328,7 @@ export const BinderSlotCard: React.FC<BinderSlotCardProps> = ({
                   setImageAttemptIdx(0);
                   onRetryFetch(slot);
                 }}
-                className="w-full inline-flex items-center justify-center gap-1 px-2 py-1 rounded bg-white/[0.07] hover:bg-white/[0.12] text-[11px] font-medium text-slate-200 border border-white/10 transition-colors cursor-pointer"
+                className="w-full inline-flex items-center justify-center gap-1 px-2 py-1 rounded bg-white hover:bg-slate-50 dark:bg-white/[0.07] dark:hover:bg-white/[0.12] text-[11px] font-medium text-slate-800 dark:text-slate-200 border border-slate-300 dark:border-white/10 transition-colors cursor-pointer"
               >
                 <RefreshCw className="w-3 h-3" />
                 <span>Tentar novamente</span>
@@ -339,7 +339,7 @@ export const BinderSlotCard: React.FC<BinderSlotCardProps> = ({
                   e.stopPropagation();
                   onToggleMissing(globalIndex);
                 }}
-                className="w-full inline-flex items-center justify-center gap-1 px-2 py-1 rounded bg-white/[0.04] hover:bg-white/[0.1] text-[11px] font-medium text-slate-300 border border-white/10 transition-colors cursor-pointer"
+                className="w-full inline-flex items-center justify-center gap-1 px-2 py-1 rounded bg-slate-200/70 hover:bg-slate-300/70 dark:bg-white/[0.04] dark:hover:bg-white/[0.1] text-[11px] font-medium text-slate-700 dark:text-slate-300 border border-slate-300 dark:border-white/10 transition-colors cursor-pointer"
               >
                 <span>{isMissing ? 'Marcar Tenho' : 'Marcar Falta'}</span>
               </button>

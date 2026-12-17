@@ -151,7 +151,7 @@ export const BinderGrid: React.FC<BinderGridProps> = ({
               if (currentPage > 0) handleNavDragOver(currentPage - 1, e);
             }}
             onDragLeave={clearPageTurnTimer}
-            className="inline-flex items-center gap-1 px-2.5 sm:px-3.5 py-2 text-xs font-medium rounded-lg bg-[#151A25] hover:bg-[#1C2231] disabled:opacity-40 disabled:pointer-events-none text-slate-200 border border-white/10 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+            className="inline-flex items-center gap-1 px-2.5 sm:px-3.5 py-2 text-xs font-medium rounded-lg bg-white hover:bg-slate-100 dark:bg-[#151A25] dark:hover:bg-[#1C2231] disabled:opacity-40 disabled:pointer-events-none text-slate-700 dark:text-slate-200 border border-slate-300 dark:border-white/10 transition-colors whitespace-nowrap shrink-0 cursor-pointer shadow-xs dark:shadow-none"
           >
             <ChevronLeft className="w-4 h-4" />
             <span className="hidden sm:inline">Página Anterior</span>
@@ -166,7 +166,7 @@ export const BinderGrid: React.FC<BinderGridProps> = ({
               if (currentPage < totalPages - 1) handleNavDragOver(currentPage + 1, e);
             }}
             onDragLeave={clearPageTurnTimer}
-            className="inline-flex items-center gap-1 px-2.5 sm:px-3.5 py-2 text-xs font-medium rounded-lg bg-[#151A25] hover:bg-[#1C2231] disabled:opacity-40 disabled:pointer-events-none text-slate-200 border border-white/10 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+            className="inline-flex items-center gap-1 px-2.5 sm:px-3.5 py-2 text-xs font-medium rounded-lg bg-white hover:bg-slate-100 dark:bg-[#151A25] dark:hover:bg-[#1C2231] disabled:opacity-40 disabled:pointer-events-none text-slate-700 dark:text-slate-200 border border-slate-300 dark:border-white/10 transition-colors whitespace-nowrap shrink-0 cursor-pointer shadow-xs dark:shadow-none"
           >
             <span className="hidden sm:inline">Próxima Página</span>
             <span className="sm:hidden">Próxima</span>
@@ -175,7 +175,7 @@ export const BinderGrid: React.FC<BinderGridProps> = ({
         </div>
 
         <div className="flex flex-wrap items-center gap-2 sm:gap-2.5">
-          <span className="text-xs sm:text-sm font-medium text-slate-300 font-mono tabular-nums whitespace-nowrap">
+          <span className="text-xs sm:text-sm font-medium text-slate-600 dark:text-slate-300 font-mono tabular-nums whitespace-nowrap">
             <span className="hidden sm:inline">Página {currentPage + 1} de {totalPages}</span>
             <span className="sm:hidden">Pág. {currentPage + 1}/{totalPages}</span>
           </span>
@@ -183,9 +183,9 @@ export const BinderGrid: React.FC<BinderGridProps> = ({
           <button
             type="button"
             onClick={onAddPage}
-            className="inline-flex items-center gap-1 px-2.5 sm:px-3 py-2 text-xs font-medium rounded-lg bg-white/[0.04] hover:bg-white/[0.09] text-slate-200 border border-white/10 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+            className="inline-flex items-center gap-1 px-2.5 sm:px-3 py-2 text-xs font-medium rounded-lg bg-white hover:bg-slate-100 dark:bg-white/[0.04] dark:hover:bg-white/[0.09] text-slate-700 dark:text-slate-200 border border-slate-300 dark:border-white/10 transition-colors whitespace-nowrap shrink-0 cursor-pointer shadow-xs dark:shadow-none"
           >
-            <Plus className="w-3.5 h-3.5 text-amber-400" />
+            <Plus className="w-3.5 h-3.5 text-amber-500 dark:text-amber-400" />
             <span className="hidden sm:inline">Nova Página</span>
             <span className="sm:hidden">Página</span>
           </button>
@@ -194,7 +194,7 @@ export const BinderGrid: React.FC<BinderGridProps> = ({
             <button
               type="button"
               onClick={onOpenFullPage}
-              className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold rounded-lg bg-amber-400/15 hover:bg-amber-400 text-amber-300 hover:text-slate-950 border border-amber-400/35 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+              className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold rounded-lg bg-amber-400/20 hover:bg-amber-400 text-amber-800 dark:text-amber-300 hover:text-slate-950 border border-amber-500/40 dark:border-amber-400/35 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
               title="Visualizar a página completa ajustada à tela"
             >
               <Maximize2 className="w-3.5 h-3.5" />
@@ -206,17 +206,17 @@ export const BinderGrid: React.FC<BinderGridProps> = ({
 
       {/* Physical Binder Folio */}
       <div
-        className={`relative w-full ${layoutStyle.containerMaxW} rounded-2xl bg-gradient-to-br from-[#161B26] via-[#121620] to-[#0E1119] border border-white/12 ring-1 ring-inset ring-white/[0.04] shadow-[0_24px_64px_rgba(0,0,0,0.65)] p-3 sm:p-5 md:p-6 flex items-stretch gap-3 sm:gap-5`}
+        className={`relative w-full ${layoutStyle.containerMaxW} rounded-2xl bg-gradient-to-br from-slate-200 via-slate-100 to-slate-200/90 dark:from-[#161B26] dark:via-[#121620] dark:to-[#0E1119] border border-slate-300 dark:border-white/12 ring-1 ring-inset ring-black/[0.03] dark:ring-white/[0.04] shadow-[0_20px_50px_rgba(15,23,42,0.12)] dark:shadow-[0_24px_64px_rgba(0,0,0,0.65)] p-3 sm:p-5 md:p-6 flex items-stretch gap-3 sm:gap-5`}
       >
         {/* Realistic Collector Binder Spine & Rings */}
         <div
           aria-hidden="true"
-          className="hidden sm:flex flex-col justify-between items-center w-6 py-8 shrink-0 border-r border-dashed border-white/10 pr-3"
+          className="hidden sm:flex flex-col justify-between items-center w-6 py-8 shrink-0 border-r border-dashed border-slate-300 dark:border-white/10 pr-3"
         >
           {(gridSize === '2x2' ? [0, 1] : [0, 1, 2]).map((ring) => (
             <div key={ring} className="flex flex-col items-center gap-1">
-              <div className="w-4 h-7 rounded-full border-2 border-slate-400/70 bg-gradient-to-r from-slate-300/25 via-slate-100/45 to-slate-600/30 shadow-inner" />
-              <div className="w-2 h-2 rounded-full bg-slate-700/80 border border-white/10" />
+              <div className="w-4 h-7 rounded-full border-2 border-slate-400/80 dark:border-slate-400/70 bg-gradient-to-r from-slate-300/60 via-white/80 to-slate-400/60 dark:from-slate-300/25 dark:via-slate-100/45 dark:to-slate-600/30 shadow-inner" />
+              <div className="w-2 h-2 rounded-full bg-slate-400/80 dark:bg-slate-700/80 border border-slate-500/30 dark:border-white/10" />
             </div>
           ))}
         </div>
@@ -261,8 +261,8 @@ export const BinderGrid: React.FC<BinderGridProps> = ({
               onClick={() => onPageChange(idx)}
               className={`min-w-[34px] h-8 px-2.5 rounded-md text-xs font-mono tabular-nums transition-colors cursor-pointer ${
                 idx === currentPage
-                  ? 'bg-amber-400 text-slate-950 font-semibold'
-                  : 'bg-[#151A25] text-slate-400 hover:text-white border border-white/10'
+                  ? 'bg-amber-400 text-slate-950 font-semibold shadow-xs'
+                  : 'bg-white dark:bg-[#151A25] text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white border border-slate-300 dark:border-white/10'
               }`}
             >
               {idx + 1}

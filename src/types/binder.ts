@@ -81,10 +81,15 @@ export interface BinderRecord {
   updatedAt: number;
 }
 
+export type ThemeMode = 'dark' | 'light';
+
+export type CardCategory = '' | 'Pokemon' | 'Trainer' | 'Energy';
+
 export interface CatalogSearchParams {
   query: string;
   setId: string;
   rarity: string;
+  category?: CardCategory;
   lang: CardLanguage;
 }
 

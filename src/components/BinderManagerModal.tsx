@@ -71,48 +71,48 @@ export const BinderManagerModal: React.FC<BinderManagerModalProps> = ({
   if (modalState.mode === 'delete') {
     return (
       <div
-        className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-sm p-4"
+        className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 dark:bg-black/80 backdrop-blur-sm p-4"
         role="dialog"
         aria-modal="true"
         aria-labelledby="binder-delete-title"
         onClick={onClose}
       >
         <div
-          className="w-full max-w-md max-h-[92dvh] overflow-y-auto rounded-2xl bg-[#121620] border border-white/12 shadow-2xl p-5 sm:p-6 space-y-5"
+          className="w-full max-w-md max-h-[92dvh] overflow-y-auto rounded-2xl bg-white dark:bg-[#121620] border border-slate-200 dark:border-white/12 shadow-2xl p-5 sm:p-6 space-y-5"
           onClick={(e) => e.stopPropagation()}
         >
           <div className="flex items-start justify-between gap-3">
             <div className="flex items-center gap-2.5">
-              <div className="p-2 rounded-lg bg-rose-500/15 text-rose-400">
+              <div className="p-2 rounded-lg bg-rose-500/15 text-rose-600 dark:text-rose-400">
                 <Trash2 className="w-4 h-4" />
               </div>
               <div>
-                <h3 id="binder-delete-title" className="text-base font-bold text-white">
+                <h3 id="binder-delete-title" className="text-base font-bold text-slate-900 dark:text-white">
                   Excluir Binder
                 </h3>
-                <p className="text-xs text-slate-400 mt-0.5">Esta ação remove a pasta salva</p>
+                <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">Esta ação remove a pasta salva</p>
               </div>
             </div>
             <button
               type="button"
               onClick={onClose}
               aria-label="Fechar"
-              className="p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-white/[0.06] cursor-pointer"
+              className="p-1.5 rounded-lg text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-white/[0.06] cursor-pointer"
             >
               <X className="w-4 h-4" />
             </button>
           </div>
 
-          <p className="text-sm text-slate-300 leading-relaxed">
+          <p className="text-sm text-slate-600 dark:text-slate-300 leading-relaxed">
             Tem certeza que deseja excluir a binder{' '}
-            <strong className="text-white">&ldquo;{modalState.binder.name}&rdquo;</strong>? A lista de cartas desta pasta será removida deste navegador.
+            <strong className="text-slate-900 dark:text-white">&ldquo;{modalState.binder.name}&rdquo;</strong>? A lista de cartas desta pasta será removida deste navegador.
           </p>
 
           <div className="flex items-center justify-end gap-2.5 pt-2">
             <button
               type="button"
               onClick={onClose}
-              className="px-4 py-2 rounded-lg text-xs font-medium text-slate-300 hover:text-white bg-white/[0.05] hover:bg-white/[0.1] border border-white/10 cursor-pointer"
+              className="px-4 py-2 rounded-lg text-xs font-medium text-slate-700 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white bg-slate-100 hover:bg-slate-200 dark:bg-white/[0.05] dark:hover:bg-white/[0.1] border border-slate-300 dark:border-white/10 cursor-pointer"
             >
               Cancelar
             </button>
@@ -155,7 +155,7 @@ export const BinderManagerModal: React.FC<BinderManagerModalProps> = ({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-sm p-4"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 dark:bg-black/80 backdrop-blur-sm p-4"
       role="dialog"
       aria-modal="true"
       aria-labelledby="binder-manager-title"
@@ -164,18 +164,18 @@ export const BinderManagerModal: React.FC<BinderManagerModalProps> = ({
       <form
         onSubmit={handleSubmit}
         onClick={(e) => e.stopPropagation()}
-        className="w-full max-w-lg max-h-[92dvh] overflow-y-auto rounded-2xl bg-[#121620] border border-white/12 shadow-2xl"
+        className="w-full max-w-lg max-h-[92dvh] overflow-y-auto rounded-2xl bg-white dark:bg-[#121620] border border-slate-200 dark:border-white/12 shadow-2xl"
       >
-        <div className="px-6 py-4 border-b border-white/10 flex items-center justify-between gap-3">
+        <div className="px-6 py-4 border-b border-slate-200 dark:border-white/10 flex items-center justify-between gap-3">
           <div className="flex items-center gap-2.5">
-            <div className="p-2 rounded-lg bg-amber-400/15 text-amber-400">
+            <div className="p-2 rounded-lg bg-amber-400/20 dark:bg-amber-400/15 text-amber-600 dark:text-amber-400">
               {isCreate ? <FolderPlus className="w-4 h-4" /> : <Pencil className="w-4 h-4" />}
             </div>
             <div>
-              <h3 id="binder-manager-title" className="text-base font-bold text-white">
+              <h3 id="binder-manager-title" className="text-base font-bold text-slate-900 dark:text-white">
                 {isCreate ? 'Criar Nova Binder' : 'Configurar Binder'}
               </h3>
-              <p className="text-xs text-slate-400">
+              <p className="text-xs text-slate-500 dark:text-slate-400">
                 {isCreate
                   ? 'Escolha o nome e o formato de bolsos por página'
                   : 'Renomeie a pasta ou altere a quantidade de bolsos por página'}
@@ -187,7 +187,7 @@ export const BinderManagerModal: React.FC<BinderManagerModalProps> = ({
             type="button"
             onClick={onClose}
             aria-label="Fechar"
-            className="p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-white/[0.06] cursor-pointer"
+            className="p-1.5 rounded-lg text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-white/[0.06] cursor-pointer"
           >
             <X className="w-4 h-4" />
           </button>
@@ -198,7 +198,7 @@ export const BinderManagerModal: React.FC<BinderManagerModalProps> = ({
           <div>
             <label
               htmlFor="binder-name-input"
-              className="block text-xs font-medium text-slate-300 mb-1.5"
+              className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1.5"
             >
               Nome da Binder
             </label>
@@ -209,13 +209,13 @@ export const BinderManagerModal: React.FC<BinderManagerModalProps> = ({
               value={name}
               onChange={(e) => setName(e.target.value)}
               placeholder="Ex: Master Set 151, Trocas, Deck Charizard…"
-              className="w-full px-3.5 py-2.5 rounded-lg bg-[#0B0D12] border border-white/12 focus:border-amber-400 focus:outline-none focus:ring-2 focus:ring-amber-400/20 text-sm text-slate-100 placeholder:text-slate-500"
+              className="w-full px-3.5 py-2.5 rounded-lg bg-slate-50 dark:bg-[#0B0D12] border border-slate-300 dark:border-white/12 focus:border-amber-400 focus:outline-none focus:ring-2 focus:ring-amber-400/20 text-sm text-slate-900 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500"
             />
           </div>
 
           {/* Grid Size Picker with Visual Pocket Preview */}
           <div>
-            <span className="block text-xs font-medium text-slate-300 mb-2">
+            <span className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-2">
               Tamanho da página (bolsos)
             </span>
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
@@ -228,13 +228,13 @@ export const BinderManagerModal: React.FC<BinderManagerModalProps> = ({
                     onClick={() => setSize(cfg.id)}
                     className={`p-3 rounded-xl border text-left transition-all cursor-pointer flex flex-col items-center gap-2 ${
                       selected
-                        ? 'bg-amber-400/12 border-amber-400 text-white ring-1 ring-amber-400/40'
-                        : 'bg-[#0B0D12] border-white/10 text-slate-300 hover:border-white/25'
+                        ? 'bg-amber-400/15 dark:bg-amber-400/12 border-amber-500 dark:border-amber-400 text-slate-900 dark:text-white ring-1 ring-amber-400/40'
+                        : 'bg-slate-50 dark:bg-[#0B0D12] border-slate-200 dark:border-white/10 text-slate-700 dark:text-slate-300 hover:border-slate-400 dark:hover:border-white/25'
                     }`}
                   >
                     {/* Miniature Grid Icon */}
                     <div
-                      className="grid gap-0.5 p-1 rounded bg-black/40 border border-white/10"
+                      className="grid gap-0.5 p-1 rounded bg-slate-200/80 dark:bg-black/40 border border-slate-300 dark:border-white/10"
                       style={{
                         gridTemplateColumns: `repeat(${cfg.cols}, minmax(0, 1fr))`,
                       }}
@@ -243,7 +243,7 @@ export const BinderManagerModal: React.FC<BinderManagerModalProps> = ({
                         <span
                           key={idx}
                           className={`w-2 h-2.5 rounded-[2px] ${
-                            selected ? 'bg-amber-400' : 'bg-slate-600'
+                            selected ? 'bg-amber-500 dark:bg-amber-400' : 'bg-slate-400 dark:bg-slate-600'
                           }`}
                         />
                       ))}
@@ -251,7 +251,7 @@ export const BinderManagerModal: React.FC<BinderManagerModalProps> = ({
 
                     <div className="text-center">
                       <p className="font-mono text-xs font-bold">{cfg.label}</p>
-                      <p className="text-[10px] text-slate-400 tabular-nums mt-0.5">
+                      <p className="text-[10px] text-slate-500 dark:text-slate-400 tabular-nums mt-0.5">
                         {cfg.slotsPerPage} bolsos
                       </p>
                     </div>
@@ -267,7 +267,7 @@ export const BinderManagerModal: React.FC<BinderManagerModalProps> = ({
               <div>
                 <label
                   htmlFor="new-binder-lang"
-                  className="block text-xs font-medium text-slate-300 mb-1.5"
+                  className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1.5"
                 >
                   Idioma das cartas
                 </label>
@@ -275,7 +275,7 @@ export const BinderManagerModal: React.FC<BinderManagerModalProps> = ({
                   id="new-binder-lang"
                   value={language}
                   onChange={(e) => setLanguage(e.target.value as CardLanguage)}
-                  className="w-full px-3 py-2 rounded-lg bg-[#0B0D12] border border-white/12 focus:border-amber-400 focus:outline-none text-xs text-slate-100"
+                  className="w-full px-3 py-2 rounded-lg bg-slate-50 dark:bg-[#0B0D12] border border-slate-300 dark:border-white/12 focus:border-amber-400 focus:outline-none text-xs text-slate-900 dark:text-slate-100"
                 >
                   {LANGUAGE_OPTIONS.map((opt) => (
                     <option key={opt.value} value={opt.value}>
@@ -286,17 +286,17 @@ export const BinderManagerModal: React.FC<BinderManagerModalProps> = ({
               </div>
 
               <div>
-                <span className="block text-xs font-medium text-slate-300 mb-1.5">
+                <span className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1.5">
                   Conteúdo inicial
                 </span>
-                <div className="grid grid-cols-2 gap-1 p-1 rounded-lg bg-[#0B0D12] border border-white/10">
+                <div className="grid grid-cols-2 gap-1 p-1 rounded-lg bg-slate-100 dark:bg-[#0B0D12] border border-slate-200 dark:border-white/10">
                   <button
                     type="button"
                     onClick={() => setStartWithSample(false)}
                     className={`py-1.5 text-xs font-medium rounded-md transition-colors cursor-pointer ${
                       !startWithSample
-                        ? 'bg-[#1D2333] text-white'
-                        : 'text-slate-400 hover:text-slate-200'
+                        ? 'bg-white dark:bg-[#1D2333] text-slate-900 dark:text-white shadow-xs dark:shadow-none'
+                        : 'text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
                     }`}
                   >
                     Vazia
@@ -306,8 +306,8 @@ export const BinderManagerModal: React.FC<BinderManagerModalProps> = ({
                     onClick={() => setStartWithSample(true)}
                     className={`py-1.5 text-xs font-medium rounded-md transition-colors cursor-pointer ${
                       startWithSample
-                        ? 'bg-[#1D2333] text-white'
-                        : 'text-slate-400 hover:text-slate-200'
+                        ? 'bg-white dark:bg-[#1D2333] text-slate-900 dark:text-white shadow-xs dark:shadow-none'
+                        : 'text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
                     }`}
                   >
                     Modelo 151
@@ -318,11 +318,11 @@ export const BinderManagerModal: React.FC<BinderManagerModalProps> = ({
           )}
         </div>
 
-        <div className="px-6 py-4 bg-[#0E1118] border-t border-white/10 flex items-center justify-end gap-2.5">
+        <div className="px-6 py-4 bg-slate-50 dark:bg-[#0E1118] border-t border-slate-200 dark:border-white/10 flex items-center justify-end gap-2.5">
           <button
             type="button"
             onClick={onClose}
-            className="px-4 py-2 rounded-lg text-xs font-medium text-slate-300 hover:text-white bg-white/[0.05] hover:bg-white/[0.1] border border-white/10 cursor-pointer"
+            className="px-4 py-2 rounded-lg text-xs font-medium text-slate-700 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white bg-white hover:bg-slate-100 dark:bg-white/[0.05] dark:hover:bg-white/[0.1] border border-slate-300 dark:border-white/10 cursor-pointer"
           >
             Cancelar
           </button>

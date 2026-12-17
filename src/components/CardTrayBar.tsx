@@ -50,10 +50,10 @@ const TrayCardChip: React.FC<TrayCardChipProps> = ({
     <div
       draggable
       onDragStart={handleDragStart}
-      className="group flex items-center gap-2.5 p-1.5 pr-2 rounded-lg bg-[#0B0D12] border border-white/12 hover:border-amber-400/50 transition-colors cursor-grab active:cursor-grabbing shrink-0"
+      className="group flex items-center gap-2.5 p-1.5 pr-2 rounded-lg bg-slate-50 dark:bg-[#0B0D12] border border-slate-200 dark:border-white/12 hover:border-amber-500 dark:hover:border-amber-400/50 transition-colors cursor-grab active:cursor-grabbing shrink-0"
       title={`Arraste para qualquer bolso ou clique em "Pôr na pág." (${displayName})`}
     >
-      <div className="w-9 h-[50px] rounded overflow-hidden bg-[#151A25] border border-white/10 shrink-0">
+      <div className="w-9 h-[50px] rounded overflow-hidden bg-slate-200 dark:bg-[#151A25] border border-slate-300 dark:border-white/10 shrink-0">
         {activeSrc ? (
           <img
             src={activeSrc}
@@ -66,15 +66,15 @@ const TrayCardChip: React.FC<TrayCardChipProps> = ({
             }`}
           />
         ) : (
-          <div className="w-full h-full flex items-center justify-center text-[9px] font-mono text-slate-400 px-0.5 text-center leading-tight">
+          <div className="w-full h-full flex items-center justify-center text-[9px] font-mono text-slate-600 dark:text-slate-400 px-0.5 text-center leading-tight">
             {item.line}
           </div>
         )}
       </div>
 
       <div className="min-w-0 max-w-[140px]">
-        <p className="text-xs font-semibold text-slate-100 truncate">{displayName}</p>
-        <p className="text-[10px] font-mono text-slate-400 truncate">{item.line}</p>
+        <p className="text-xs font-semibold text-slate-900 dark:text-slate-100 truncate">{displayName}</p>
+        <p className="text-[10px] font-mono text-slate-500 dark:text-slate-400 truncate">{item.line}</p>
 
         <div className="flex items-center gap-1 mt-1">
           <button
@@ -93,8 +93,8 @@ const TrayCardChip: React.FC<TrayCardChipProps> = ({
             aria-label={item.isMissing ? 'Marcar como Tenho' : 'Marcar como Falta'}
             className={`p-1 rounded border text-[10px] transition-colors cursor-pointer ${
               item.isMissing
-                ? 'bg-emerald-500/15 border-emerald-500/30 text-emerald-300 hover:bg-emerald-500/25'
-                : 'bg-white/[0.04] border-white/10 text-slate-300 hover:text-rose-300'
+                ? 'bg-emerald-500/15 border-emerald-500/30 text-emerald-700 dark:text-emerald-300 hover:bg-emerald-500/25'
+                : 'bg-slate-200/70 dark:bg-white/[0.04] border-slate-300 dark:border-white/10 text-slate-600 dark:text-slate-300 hover:text-rose-600 dark:hover:text-rose-300'
             }`}
           >
             {item.isMissing ? (
@@ -109,7 +109,7 @@ const TrayCardChip: React.FC<TrayCardChipProps> = ({
             onClick={() => onRemove(item.uid)}
             title="Descartar da bandeja"
             aria-label={`Remover ${displayName} da bandeja`}
-            className="p-1 rounded bg-white/[0.04] hover:bg-rose-500/20 text-slate-400 hover:text-rose-300 border border-white/10 transition-colors cursor-pointer"
+            className="p-1 rounded bg-slate-200/70 dark:bg-white/[0.04] hover:bg-rose-500/20 text-slate-500 dark:text-slate-400 hover:text-rose-600 dark:hover:text-rose-300 border border-slate-300 dark:border-white/10 transition-colors cursor-pointer"
           >
             <X className="w-3 h-3" />
           </button>
@@ -132,15 +132,15 @@ export const CardTrayBar: React.FC<CardTrayBarProps> = ({
   return (
     <section
       aria-label="Cartas retiradas para reorganizar"
-      className="w-full max-w-[920px] mb-4 rounded-xl bg-[#10141D] border border-amber-400/25 p-3 space-y-2.5"
+      className="w-full max-w-[920px] mb-4 rounded-xl bg-white dark:bg-[#10141D] border border-amber-500/35 dark:border-amber-400/25 p-3 space-y-2.5 shadow-sm dark:shadow-none"
     >
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-2 text-xs">
-          <Inbox className="w-4 h-4 text-amber-400 shrink-0" />
-          <span className="font-semibold text-slate-100">
+          <Inbox className="w-4 h-4 text-amber-500 dark:text-amber-400 shrink-0" />
+          <span className="font-semibold text-slate-900 dark:text-slate-100">
             Cartas retiradas ({items.length})
           </span>
-          <span className="text-slate-400 hidden sm:inline">
+          <span className="text-slate-500 dark:text-slate-400 hidden sm:inline">
             · Navegue até a página desejada (Pág. {currentPageNumber}) e clique em &ldquo;Pôr aqui&rdquo; ou arraste para um bolso
           </span>
         </div>
@@ -148,7 +148,7 @@ export const CardTrayBar: React.FC<CardTrayBarProps> = ({
         <button
           type="button"
           onClick={onClearTray}
-          className="text-[11px] text-slate-400 hover:text-rose-300 transition-colors whitespace-nowrap cursor-pointer"
+          className="text-[11px] text-slate-500 dark:text-slate-400 hover:text-rose-600 dark:hover:text-rose-300 transition-colors whitespace-nowrap cursor-pointer"
         >
           Limpar bandeja
         </button>

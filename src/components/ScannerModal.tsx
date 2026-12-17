@@ -121,6 +121,13 @@ export const ScannerModal: React.FC<ScannerModalProps> = ({
         }),
       });
 
+      const contentType = response.headers.get('content-type') || '';
+      if (!contentType.includes('application/json')) {
+        throw new Error(
+          'O leitor por foto (IA) requer o servidor backend ativo com GEMINI_API_KEY e não está disponível em hospedagem estática (GitHub Pages).',
+        );
+      }
+
       const data = (await response.json()) as {
         lines?: string[];
         error?: string;

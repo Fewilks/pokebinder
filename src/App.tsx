@@ -733,7 +733,7 @@ export default function App() {
           </span>
           <span className="flex flex-col leading-none">
             <span className="font-display text-lg font-bold tracking-tight text-white">
-              FólioDex
+              pokebinder
             </span>
             <span className="text-[10px] font-medium text-slate-400 tracking-wide hidden sm:block">
               Estúdio de Pastas TCG

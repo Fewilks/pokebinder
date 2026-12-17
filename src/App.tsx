@@ -1,0 +1,1167 @@
+import React from 'react';
+import { Camera, FolderPlus, Layers, Pencil, Trash2 } from 'lucide-react';
+import type {
+  BinderFilter,
+  BinderGridSize,
+  BinderRecord,
+  BinderSlot,
+  CardLanguage,
+  PokemonCardData,
+  TrayCardItem,
+} from './types/binder';
+import {
+  clearSlotToEmpty,
+  DEFAULT_BINDER_TEXT,
+  parseBinderText,
+  serializeBinderSlots,
+  swapOrMoveBinderSlot,
+  toggleSlotMissingState,
+} from './utils/binderParser';
+import {
+  BINDER_GRID_CONFIGS,
+  BINDER_GRID_SIZE_LIST,
+  createBinderRecord,
+  loadBindersState,
+  loadTrayState,
+  saveBindersState,
+  saveTrayState,
+} from './utils/binderStorage';
+import {
+  clearCardCache,
+  fetchCardForSlot,
+  getBinderLineForCard,
+  getCachedCard,
+  getSlotCacheKey,
+  primeCardCache,
+} from './services/pokemonTcgApi';
+import { ListEditorSidebar } from './components/ListEditorSidebar';
+import { BinderGrid } from './components/BinderGrid';
+import type { SlotRenderState } from './components/BinderSlotCard';
+import { ScannerModal } from './components/ScannerModal';
+import { CardInspectModal } from './components/CardInspectModal';
+import { BinderManagerModal, type BinderModalState } from './components/BinderManagerModal';
+import { CardTrayBar } from './components/CardTrayBar';
+import { FullPageBinderView } from './components/FullPageBinderView';
+
+export default function App() {
+  const initialVault = React.useMemo(() => loadBindersState(), []);
+  const [binders, setBinders] = React.useState<BinderRecord[]>(initialVault.binders);
+  const [activeBinderId, setActiveBinderId] = React.useState<string>(
+    initialVault.activeBinderId,
+  );
+
+  const activeBinder = React.useMemo(
+    () => binders.find((b) => b.id === activeBinderId) ?? binders[0],
+    [binders, activeBinderId],
+  );
+
+  const editorText = activeBinder.listText;
+  const language = activeBinder.language;
+  const gridSize = activeBinder.size;
+  const slotsPerPage = BINDER_GRID_CONFIGS[gridSize].slotsPerPage;
+
+  const [slots, setSlots] = React.useState<BinderSlot[]>(() =>
+    parseBinderText(initialVault.binders.find((b) => b.id === initialVault.activeBinderId)?.listText ?? initialVault.binders[0].listText),
+  );
+  const [sidebarTab, setSidebarTab] = React.useState<'list' | 'search'>('search');
+  const [isSyncing, setIsSyncing] = React.useState(false);
+  const [currentPage, setCurrentPage] = React.useState(0);
+  const [extraEmptyPages, setExtraEmptyPages] = React.useState(0);
+  const [filter, setFilter] = React.useState<BinderFilter>('all');
+  const [mobilePanel, setMobilePanel] = React.useState<'binder' | 'editor' | 'search'>('binder');
+  const [isScannerOpen, setIsScannerOpen] = React.useState(false);
+  const [isFullPageOpen, setIsFullPageOpen] = React.useState(false);
+  const [binderModal, setBinderModal] = React.useState<BinderModalState>(null);
+  const [inspected, setInspected] = React.useState<{
+    card: PokemonCardData;
+    slot: BinderSlot | null;
+    globalIndex: number | null;
+  } | null>(null);
+  const [cacheNotice, setCacheNotice] = React.useState<string | null>(null);
+  const [cacheEpoch, setCacheEpoch] = React.useState(0);
+
+  const [cardStates, setCardStates] = React.useState<Record<string, SlotRenderState>>({});
+  const [trayCards, setTrayCards] = React.useState<TrayCardItem[]>(() => loadTrayState());
+  const cardStatesRef = React.useRef<Record<string, SlotRenderState>>({});
+  const debounceRef = React.useRef<number | null>(null);
+  const skipNextDebounceRef = React.useRef(false);
+
+  React.useEffect(() => {
+    saveTrayState(trayCards);
+  }, [trayCards]);
+
+  const updateActiveBinder = React.useCallback(
+    (patch: Partial<Pick<BinderRecord, 'name' | 'size' | 'language' | 'listText'>>) => {
+      setBinders((prev) =>
+        prev.map((b) =>
+          b.id === activeBinder.id ? { ...b, ...patch, updatedAt: Date.now() } : b,
+        ),
+      );
+    },
+    [activeBinder.id],
+  );
+
+  const setEditorText = React.useCallback(
+    (nextText: string) => {
+      updateActiveBinder({ listText: nextText });
+    },
+    [updateActiveBinder],
+  );
+
+  const setLanguage = React.useCallback(
+    (nextLang: CardLanguage) => {
+      updateActiveBinder({ language: nextLang });
+    },
+    [updateActiveBinder],
+  );
+
+  // Persist all binders & active binder ID to localStorage
+  React.useEffect(() => {
+    saveBindersState(binders, activeBinder.id);
+  }, [binders, activeBinder.id]);
+
+  // Debounced sync from textarea to binder slots
+  React.useEffect(() => {
+    if (skipNextDebounceRef.current) {
+      skipNextDebounceRef.current = false;
+      setIsSyncing(false);
+      return;
+    }
+
+    setIsSyncing(true);
+    if (debounceRef.current !== null) {
+      window.clearTimeout(debounceRef.current);
+    }
+
+    debounceRef.current = window.setTimeout(() => {
+      setSlots(parseBinderText(editorText));
+      setIsSyncing(false);
+      debounceRef.current = null;
+    }, 280);
+
+    return () => {
+      if (debounceRef.current !== null) {
+        window.clearTimeout(debounceRef.current);
+      }
+    };
+  }, [editorText]);
+
+  // Commit immediate slot changes (e.g., Drag & Drop, Toggle Missing) back to textarea
+  const commitSlotsUpdate = React.useCallback(
+    (nextSlots: BinderSlot[]) => {
+      if (debounceRef.current !== null) {
+        window.clearTimeout(debounceRef.current);
+        debounceRef.current = null;
+      }
+      skipNextDebounceRef.current = true;
+      setSlots(nextSlots);
+      setEditorText(serializeBinderSlots(nextSlots));
+      setIsSyncing(false);
+    },
+    [setEditorText],
+  );
+
+  // Resolve card images for all active slots using local cache + tcgdexRuntime + fallbacks
+  React.useEffect(() => {
+    let cancelled = false;
+    const uniqueSlotsByScopedKey = new Map<string, BinderSlot>();
+
+    for (const slot of slots) {
+      if (slot.kind === 'card' && slot.cacheKey) {
+        const scopedKey = getSlotCacheKey(slot.cacheKey, language);
+        if (!uniqueSlotsByScopedKey.has(scopedKey)) {
+          uniqueSlotsByScopedKey.set(scopedKey, slot);
+        }
+      }
+    }
+
+    const immediateUpdates: Record<string, SlotRenderState> = {};
+    const keysToFetch: Array<{ scopedKey: string; slot: BinderSlot }> = [];
+
+    for (const [scopedKey, slot] of uniqueSlotsByScopedKey.entries()) {
+      const existing = cardStatesRef.current[scopedKey];
+      if (!existing || existing.status === 'idle') {
+        const cached = getCachedCard(slot.cacheKey, language);
+        if (cached && cached.status === 'success' && cached.card) {
+          immediateUpdates[scopedKey] = {
+            status: cached.status,
+            card: cached.card,
+          };
+        } else {
+          immediateUpdates[scopedKey] = { status: 'loading', card: null };
+          keysToFetch.push({ scopedKey, slot });
+        }
+      }
+    }
+
+    if (Object.keys(immediateUpdates).length > 0) {
+      cardStatesRef.current = { ...cardStatesRef.current, ...immediateUpdates };
+      setCardStates((prev) => ({ ...prev, ...immediateUpdates }));
+    }
+
+    if (keysToFetch.length === 0) return;
+
+    keysToFetch.forEach(({ scopedKey, slot }) => {
+      fetchCardForSlot(slot, false, language)
+        .then((entry) => {
+          if (cancelled) return;
+          const resolvedState: SlotRenderState = {
+            status: entry.status,
+            card: entry.card,
+          };
+          cardStatesRef.current = { ...cardStatesRef.current, [scopedKey]: resolvedState };
+          setCardStates((prev) => ({
+            ...prev,
+            [scopedKey]: resolvedState,
+          }));
+        })
+        .catch(() => {
+          if (cancelled) return;
+          const errorState: SlotRenderState = {
+            status: 'error',
+            card: null,
+          };
+          cardStatesRef.current = { ...cardStatesRef.current, [scopedKey]: errorState };
+          setCardStates((prev) => ({
+            ...prev,
+            [scopedKey]: errorState,
+          }));
+        });
+    });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [slots, language, cacheEpoch]);
+
+  const handleRetryFetch = React.useCallback(
+    (slot: BinderSlot) => {
+      if (!slot.cacheKey) return;
+      const scopedKey = getSlotCacheKey(slot.cacheKey, language);
+      const loadingState: SlotRenderState = { status: 'loading', card: null };
+      cardStatesRef.current = { ...cardStatesRef.current, [scopedKey]: loadingState };
+      setCardStates((prev) => ({
+        ...prev,
+        [scopedKey]: loadingState,
+      }));
+      fetchCardForSlot(slot, true, language)
+        .then((entry) => {
+          const nextState: SlotRenderState = {
+            status: entry.status,
+            card: entry.card,
+          };
+          cardStatesRef.current = { ...cardStatesRef.current, [scopedKey]: nextState };
+          setCardStates((prev) => ({
+            ...prev,
+            [scopedKey]: nextState,
+          }));
+        })
+        .catch(() => {
+          const errState: SlotRenderState = { status: 'error', card: null };
+          cardStatesRef.current = { ...cardStatesRef.current, [scopedKey]: errState };
+          setCardStates((prev) => ({
+            ...prev,
+            [scopedKey]: errState,
+          }));
+        });
+    },
+    [language],
+  );
+
+  const getSlotState = React.useCallback(
+    (slot: BinderSlot | null): SlotRenderState => {
+      if (!slot || slot.kind === 'empty' || !slot.cacheKey) {
+        return { status: 'idle', card: null };
+      }
+      const scopedKey = getSlotCacheKey(slot.cacheKey, language);
+      return cardStates[scopedKey] ?? { status: 'loading', card: null };
+    },
+    [cardStates, language],
+  );
+
+  // Page count calculations
+  const computedPagesFromSlots = Math.max(1, Math.ceil(slots.length / slotsPerPage));
+  const totalPages = Math.max(computedPagesFromSlots, computedPagesFromSlots + extraEmptyPages);
+
+  React.useEffect(() => {
+    if (currentPage >= totalPages) {
+      setCurrentPage(Math.max(0, totalPages - 1));
+    }
+  }, [currentPage, totalPages]);
+
+  // Collection KPI stats
+  const cardSlots = slots.filter((s) => s.kind === 'card');
+  const existingCacheKeys = React.useMemo(
+    () => new Set(cardSlots.map((s) => s.cacheKey).filter(Boolean)),
+    [cardSlots],
+  );
+  const totalCards = cardSlots.length;
+  const missingCards = cardSlots.filter((s) => s.isMissing).length;
+  const ownedCards = totalCards - missingCards;
+  const completionPct = totalCards > 0 ? Math.round((ownedCards / totalCards) * 100) : 0;
+
+  // Keep inspected modal synced if user toggles Tenho/Falta while inspecting
+  const inspectedSlot =
+    inspected && inspected.globalIndex !== null && slots[inspected.globalIndex]
+      ? slots[inspected.globalIndex]
+      : inspected?.slot ?? null;
+
+  const handleSwapSlots = (fromIndex: number, toIndex: number) => {
+    const updated = swapOrMoveBinderSlot(slots, fromIndex, toIndex);
+    commitSlotsUpdate(updated);
+    setExtraEmptyPages(0);
+  };
+
+  const handleToggleMissing = (index: number) => {
+    const updated = toggleSlotMissingState(slots, index);
+    commitSlotsUpdate(updated);
+  };
+
+  const handleClearSlot = (index: number) => {
+    const updated = clearSlotToEmpty(slots, index);
+    commitSlotsUpdate(updated);
+  };
+
+  const buildTrayItemFromSlot = React.useCallback(
+    (slot: BinderSlot): TrayCardItem | null => {
+      if (slot.kind !== 'card') return null;
+      const baseLine =
+        slot.setId && slot.cardNumber
+          ? `${slot.setId} ${slot.cardNumber}`
+          : slot.cardName ?? slot.rawLine.replace(/\s*\[(?:FALTA|X)\]\s*$/i, '').trim();
+      const scopedKey = slot.cacheKey ? getSlotCacheKey(slot.cacheKey, language) : '';
+      const resolvedCard =
+        (scopedKey ? cardStatesRef.current[scopedKey]?.card : null) ??
+        (slot.cacheKey ? getCachedCard(slot.cacheKey, language)?.card : null) ??
+        null;
+
+      return {
+        uid: `tray-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+        line: baseLine,
+        cacheKey: slot.cacheKey,
+        isMissing: slot.isMissing,
+        card: resolvedCard,
+      };
+    },
+    [language],
+  );
+
+  const handleMoveToTray = (index: number) => {
+    const target = slots[index];
+    if (!target || target.kind !== 'card') return;
+    const item = buildTrayItemFromSlot(target);
+    if (!item) return;
+
+    setTrayCards((prev) => [item, ...prev]);
+    const updated = clearSlotToEmpty(slots, index);
+    commitSlotsUpdate(updated);
+  };
+
+  const primeTrayItemCardState = (slot: BinderSlot, card: PokemonCardData | null) => {
+    if (!card || !slot.cacheKey) return;
+    primeCardCache(slot.cacheKey, card, language);
+    const scopedKey = getSlotCacheKey(slot.cacheKey, language);
+    const readyState: SlotRenderState = { status: 'success', card };
+    cardStatesRef.current = { ...cardStatesRef.current, [scopedKey]: readyState };
+    setCardStates((prev) => ({ ...prev, [scopedKey]: readyState }));
+  };
+
+  const handleDropFromTray = (trayUid: string, targetIndex: number) => {
+    const trayItem = trayCards.find((t) => t.uid === trayUid);
+    if (!trayItem) return;
+
+    const formattedLine = trayItem.isMissing
+      ? `${trayItem.line} [FALTA]`
+      : trayItem.line;
+    const parsedSlot = parseBinderText(formattedLine)[0];
+    if (!parsedSlot) return;
+
+    const nextSlots = [...slots];
+    while (nextSlots.length <= targetIndex) {
+      nextSlots.push({
+        uid: `slot-pad-${nextSlots.length}-${Date.now()}`,
+        kind: 'empty',
+        rawLine: 'VAZIO',
+        cacheKey: '',
+        isMissing: false,
+      });
+    }
+
+    const displaced = nextSlots[targetIndex];
+    const displacedTrayItem =
+      displaced && displaced.kind === 'card' ? buildTrayItemFromSlot(displaced) : null;
+
+    nextSlots[targetIndex] = {
+      ...parsedSlot,
+      uid: `slot-tray-${Date.now()}-${targetIndex}`,
+    };
+
+    primeTrayItemCardState(nextSlots[targetIndex], trayItem.card);
+    commitSlotsUpdate(nextSlots);
+
+    setTrayCards((prev) => {
+      const remaining = prev.filter((t) => t.uid !== trayUid);
+      return displacedTrayItem ? [displacedTrayItem, ...remaining] : remaining;
+    });
+  };
+
+  const handlePlaceTrayCardOnCurrentPage = (trayUid: string) => {
+    const trayItem = trayCards.find((t) => t.uid === trayUid);
+    if (!trayItem) return;
+
+    const formattedLine = trayItem.isMissing
+      ? `${trayItem.line} [FALTA]`
+      : trayItem.line;
+    const parsedSlot = parseBinderText(formattedLine)[0];
+    if (!parsedSlot) return;
+
+    const pageStart = currentPage * slotsPerPage;
+    const pageEnd = pageStart + slotsPerPage;
+    let targetIndex = -1;
+
+    for (let i = pageStart; i < pageEnd; i++) {
+      if (!slots[i] || slots[i].kind === 'empty') {
+        targetIndex = i;
+        break;
+      }
+    }
+
+    const nextSlots = [...slots];
+    if (targetIndex !== -1) {
+      while (nextSlots.length <= targetIndex) {
+        nextSlots.push({
+          uid: `slot-pad-${nextSlots.length}-${Date.now()}`,
+          kind: 'empty',
+          rawLine: 'VAZIO',
+          cacheKey: '',
+          isMissing: false,
+        });
+      }
+      nextSlots[targetIndex] = {
+        ...parsedSlot,
+        uid: `slot-tray-${Date.now()}-${targetIndex}`,
+      };
+    } else {
+      targetIndex = nextSlots.length;
+      nextSlots.push({
+        ...parsedSlot,
+        uid: `slot-tray-${Date.now()}-${targetIndex}`,
+      });
+      setCurrentPage(Math.max(0, Math.ceil(nextSlots.length / slotsPerPage) - 1));
+    }
+
+    primeTrayItemCardState(nextSlots[targetIndex], trayItem.card);
+    commitSlotsUpdate(nextSlots);
+    setTrayCards((prev) => prev.filter((t) => t.uid !== trayUid));
+  };
+
+  const handleToggleTrayItemMissing = (trayUid: string) => {
+    setTrayCards((prev) =>
+      prev.map((item) =>
+        item.uid === trayUid ? { ...item, isMissing: !item.isMissing } : item,
+      ),
+    );
+  };
+
+  const handleRemoveTrayItem = (trayUid: string) => {
+    setTrayCards((prev) => prev.filter((item) => item.uid !== trayUid));
+  };
+
+  const handleClearTray = () => {
+    setTrayCards([]);
+  };
+
+  const handleMoveSlotToPage = (fromIndex: number, targetPage: number) => {
+    const sourceSlot = slots[fromIndex];
+    if (!sourceSlot || sourceSlot.kind !== 'card') return;
+
+    const nextSlots = clearSlotToEmpty(slots, fromIndex);
+    const targetStart = targetPage * slotsPerPage;
+    const targetEnd = targetStart + slotsPerPage;
+
+    let destIndex = -1;
+    for (let i = targetStart; i < targetEnd; i++) {
+      if (!nextSlots[i] || nextSlots[i].kind === 'empty') {
+        destIndex = i;
+        break;
+      }
+    }
+
+    if (destIndex === -1) {
+      destIndex = Math.max(nextSlots.length, targetStart);
+    }
+
+    while (nextSlots.length <= destIndex) {
+      nextSlots.push({
+        uid: `slot-pad-${nextSlots.length}-${Date.now()}`,
+        kind: 'empty',
+        rawLine: 'VAZIO',
+        cacheKey: '',
+        isMissing: false,
+      });
+    }
+
+    nextSlots[destIndex] = {
+      ...sourceSlot,
+      uid: `slot-moved-${Date.now()}-${destIndex}`,
+    };
+
+    commitSlotsUpdate(nextSlots);
+    setCurrentPage(Math.floor(destIndex / slotsPerPage));
+    setExtraEmptyPages(0);
+  };
+
+  const handleAddEmptyPage = () => {
+    const padLines = Array.from({ length: slotsPerPage }, () => 'VAZIO').join('\n');
+    const nextText = editorText.trim() ? `${editorText.trim()}\n${padLines}` : padLines;
+    skipNextDebounceRef.current = true;
+    setEditorText(nextText);
+    const nextSlots = parseBinderText(nextText);
+    setSlots(nextSlots);
+    const targetPage = Math.max(0, Math.ceil(nextSlots.length / slotsPerPage) - 1);
+    setCurrentPage(targetPage);
+  };
+
+  const handleRestoreSample = () => {
+    skipNextDebounceRef.current = true;
+    setEditorText(DEFAULT_BINDER_TEXT);
+    setSlots(parseBinderText(DEFAULT_BINDER_TEXT));
+    setCurrentPage(0);
+    setExtraEmptyPages(0);
+    setFilter('all');
+  };
+
+  const handleClearAll = () => {
+    skipNextDebounceRef.current = true;
+    setEditorText('');
+    setSlots([]);
+    setCurrentPage(0);
+    setExtraEmptyPages(0);
+  };
+
+  const handleClearCache = () => {
+    clearCardCache();
+    cardStatesRef.current = {};
+    setCardStates({});
+    setCacheEpoch((n) => n + 1);
+    setCacheNotice('Cache limpo — recarregando');
+    setTimeout(() => setCacheNotice(null), 2500);
+  };
+
+  const handleSelectBinder = (targetId: string) => {
+    const found = binders.find((b) => b.id === targetId);
+    if (!found || found.id === activeBinder.id) return;
+    if (debounceRef.current !== null) {
+      window.clearTimeout(debounceRef.current);
+      debounceRef.current = null;
+    }
+    skipNextDebounceRef.current = true;
+    setActiveBinderId(found.id);
+    setSlots(parseBinderText(found.listText));
+    setCurrentPage(0);
+    setExtraEmptyPages(0);
+    setFilter('all');
+    setIsSyncing(false);
+  };
+
+  const handleCreateBinder = (params: {
+    name: string;
+    size: BinderGridSize;
+    language: CardLanguage;
+    startWithSample: boolean;
+  }) => {
+    const initialText = params.startWithSample ? DEFAULT_BINDER_TEXT : '';
+    const newBinder = createBinderRecord({
+      name: params.name,
+      size: params.size,
+      language: params.language,
+      listText: initialText,
+    });
+    if (debounceRef.current !== null) {
+      window.clearTimeout(debounceRef.current);
+      debounceRef.current = null;
+    }
+    skipNextDebounceRef.current = true;
+    setBinders((prev) => [...prev, newBinder]);
+    setActiveBinderId(newBinder.id);
+    setSlots(parseBinderText(initialText));
+    setCurrentPage(0);
+    setExtraEmptyPages(0);
+    setFilter('all');
+    setIsSyncing(false);
+  };
+
+  const handleRenameBinder = (binderId: string, name: string, size: BinderGridSize) => {
+    setBinders((prev) =>
+      prev.map((b) =>
+        b.id === binderId ? { ...b, name, size, updatedAt: Date.now() } : b,
+      ),
+    );
+    if (binderId === activeBinder.id) {
+      setExtraEmptyPages(0);
+    }
+  };
+
+  const handleDeleteBinder = (binderId: string) => {
+    if (binders.length <= 1) return;
+    const remaining = binders.filter((b) => b.id !== binderId);
+    if (remaining.length === 0) return;
+
+    if (binderId === activeBinder.id) {
+      const fallback = remaining[0];
+      skipNextDebounceRef.current = true;
+      setActiveBinderId(fallback.id);
+      setSlots(parseBinderText(fallback.listText));
+      setCurrentPage(0);
+      setExtraEmptyPages(0);
+      setFilter('all');
+    }
+    setBinders(remaining);
+  };
+
+  const handleChangeGridSize = (nextSize: BinderGridSize) => {
+    if (nextSize === gridSize) return;
+    updateActiveBinder({ size: nextSize });
+    setExtraEmptyPages(0);
+  };
+
+  const handleAddCatalogCard = (card: PokemonCardData, isMissing: boolean) => {
+    const line = getBinderLineForCard(card);
+    const formattedLine = isMissing ? `${line} [FALTA]` : line;
+    const nextText = editorText.trim()
+      ? `${editorText.trim()}\n${formattedLine}`
+      : formattedLine;
+    const parsed = parseBinderText(nextText);
+    const addedSlot = parsed[parsed.length - 1];
+
+    if (addedSlot && addedSlot.kind === 'card' && addedSlot.cacheKey) {
+      primeCardCache(addedSlot.cacheKey, card, language);
+      const scopedKey = getSlotCacheKey(addedSlot.cacheKey, language);
+      const readyState: SlotRenderState = { status: 'success', card };
+      cardStatesRef.current = { ...cardStatesRef.current, [scopedKey]: readyState };
+      setCardStates((prev) => ({ ...prev, [scopedKey]: readyState }));
+    }
+
+    skipNextDebounceRef.current = true;
+    setEditorText(nextText);
+    setSlots(parsed);
+    if ((filter === 'owned' && isMissing) || (filter === 'missing' && !isMissing)) {
+      setFilter('all');
+    }
+    const targetPage = Math.max(0, Math.ceil(parsed.length / slotsPerPage) - 1);
+    setCurrentPage(targetPage);
+  };
+
+  const handleAppendScannedLines = (lines: string[]) => {
+    const block = lines.join('\n');
+    const nextText = editorText.trim() ? `${editorText.trim()}\n${block}` : block;
+    const parsed = parseBinderText(nextText);
+    skipNextDebounceRef.current = true;
+    setEditorText(nextText);
+    setSlots(parsed);
+    const targetPage = Math.max(0, Math.ceil(parsed.length / slotsPerPage) - 1);
+    setCurrentPage(targetPage);
+  };
+
+  const handleReplaceCurrentPage = (lines: string[]) => {
+    const startIdx = currentPage * slotsPerPage;
+    const nextSlots = [...slots];
+    const minRequired = startIdx + lines.length;
+    while (nextSlots.length < minRequired) {
+      nextSlots.push({
+        uid: `slot-fill-${nextSlots.length}`,
+        kind: 'empty',
+        rawLine: 'VAZIO',
+        cacheKey: '',
+        isMissing: false,
+      });
+    }
+
+    const scannedParsed = lines.map((line, offset) => {
+      const p = parseBinderText(line);
+      return (
+        p[0] ?? {
+          uid: `slot-scan-${startIdx + offset}`,
+          kind: 'empty' as const,
+          rawLine: 'VAZIO',
+          cacheKey: '',
+          isMissing: false,
+        }
+      );
+    });
+
+    for (let i = 0; i < scannedParsed.length; i++) {
+      nextSlots[startIdx + i] = scannedParsed[i];
+    }
+
+    commitSlotsUpdate(nextSlots);
+  };
+
+  const openSearchPanel = () => {
+    setSidebarTab('search');
+    setMobilePanel('search');
+  };
+
+  const openListPanel = () => {
+    setSidebarTab('list');
+    setMobilePanel('editor');
+  };
+
+  const sidebarVisibleOnMobile = mobilePanel === 'editor' || mobilePanel === 'search';
+
+  return (
+    <div className="min-h-screen overflow-x-hidden flex flex-col bg-[#0B0D12] text-slate-100">
+      {/* Top Bar Contract: 3 zones separated by gap-8 */}
+      <header className="h-14 sm:h-16 px-3 sm:px-6 border-b border-white/10 bg-[#0E1118]/95 backdrop-blur-sm flex items-center justify-between gap-3 sm:gap-6 sticky top-0 z-40">
+        {/* Zone 1: Creative Brand Emblem + Wordmark */}
+        <a
+          href="#binder-workspace"
+          className="inline-flex items-center gap-2.5 whitespace-nowrap shrink-0 group"
+        >
+          <span
+            aria-hidden="true"
+            className="w-8 h-8 rounded-lg bg-amber-400/12 border border-amber-400/35 flex items-center justify-center group-hover:bg-amber-400/20 transition-colors"
+          >
+            <svg viewBox="0 0 20 20" className="w-4 h-4 text-amber-400" fill="currentColor">
+              <rect x="2" y="2" width="4.5" height="6.5" rx="1" />
+              <rect x="7.75" y="2" width="4.5" height="6.5" rx="1" />
+              <rect x="13.5" y="2" width="4.5" height="6.5" rx="1" opacity="0.55" />
+              <rect x="2" y="10.5" width="4.5" height="6.5" rx="1" />
+              <rect x="7.75" y="10.5" width="4.5" height="6.5" rx="1" opacity="0.4" />
+              <rect x="13.5" y="10.5" width="4.5" height="6.5" rx="1" />
+            </svg>
+          </span>
+          <span className="flex flex-col leading-none">
+            <span className="font-display text-lg font-bold tracking-tight text-white">
+              FólioDex
+            </span>
+            <span className="text-[10px] font-medium text-slate-400 tracking-wide hidden sm:block">
+              Estúdio de Pastas TCG
+            </span>
+          </span>
+        </a>
+
+        {/* Zone 2: Concise single-line navigation links */}
+        <nav
+          aria-label="Navegação principal"
+          className="hidden md:flex items-center gap-6 text-sm font-medium text-slate-400"
+        >
+          <a
+            href="#binder-workspace"
+            onClick={() => setMobilePanel('binder')}
+            className="hover:text-white transition-colors whitespace-nowrap shrink-0"
+          >
+            Minha Pasta
+          </a>
+          <button
+            type="button"
+            onClick={openSearchPanel}
+            className="hover:text-white transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+          >
+            Buscar Cartas
+          </button>
+          <button
+            type="button"
+            onClick={openListPanel}
+            className="hover:text-white transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+          >
+            Lista de Texto
+          </button>
+          <button
+            type="button"
+            onClick={handleClearCache}
+            className="hover:text-white transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+          >
+            {cacheNotice ?? 'Limpar Cache'}
+          </button>
+        </nav>
+
+        {/* Zone 3: Primary Action */}
+        <div className="flex items-center shrink-0">
+          <button
+            type="button"
+            onClick={() => setIsScannerOpen(true)}
+            className="inline-flex items-center gap-2 px-3.5 sm:px-4 py-2 rounded-lg bg-amber-400 hover:bg-amber-300 text-slate-950 text-xs sm:text-sm font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+          >
+            <Camera className="w-4 h-4 shrink-0" />
+            <span className="hidden sm:inline">Escanear Foto (Beta)</span>
+            <span className="sm:hidden">Escanear</span>
+          </button>
+        </div>
+      </header>
+
+      {/* Mobile Panel Switcher */}
+      <div className="lg:hidden border-b border-white/10 bg-[#0E1118] px-4 py-2">
+        <div className="grid grid-cols-3 gap-1 p-1 bg-[#0B0D12] border border-white/10 rounded-lg">
+          <button
+            type="button"
+            onClick={() => setMobilePanel('binder')}
+            className={`py-2 text-xs font-semibold rounded-md transition-colors cursor-pointer ${
+              mobilePanel === 'binder'
+                ? 'bg-[#1D2333] text-white'
+                : 'text-slate-400 hover:text-slate-200'
+            }`}
+          >
+            Pasta {BINDER_GRID_CONFIGS[gridSize].label}
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              setSidebarTab('search');
+              setMobilePanel('search');
+            }}
+            className={`py-2 text-xs font-semibold rounded-md transition-colors cursor-pointer ${
+              mobilePanel === 'search'
+                ? 'bg-amber-400 text-slate-950'
+                : 'text-slate-400 hover:text-slate-200'
+            }`}
+          >
+            Buscar Cartas
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              setSidebarTab('list');
+              setMobilePanel('editor');
+            }}
+            className={`py-2 text-xs font-semibold rounded-md transition-colors cursor-pointer ${
+              mobilePanel === 'editor'
+                ? 'bg-[#1D2333] text-white'
+                : 'text-slate-400 hover:text-slate-200'
+            }`}
+          >
+            Lista
+          </button>
+        </div>
+      </div>
+
+      {/* Main Workspace */}
+      <main
+        id="binder-workspace"
+        className="flex-1 flex flex-col lg:flex-row max-w-[1600px] w-full mx-auto"
+      >
+        <div className={`${sidebarVisibleOnMobile ? 'flex' : 'hidden'} lg:flex`}>
+          <ListEditorSidebar
+            textValue={editorText}
+            onTextChange={setEditorText}
+            language={language}
+            onLanguageChange={setLanguage}
+            activeTab={sidebarTab}
+            onTabChange={(tab) => {
+              setSidebarTab(tab);
+              if (mobilePanel !== 'binder') {
+                setMobilePanel(tab === 'search' ? 'search' : 'editor');
+              }
+            }}
+            onAddCardFromCatalog={handleAddCatalogCard}
+            onInspectCatalogCard={(card) =>
+              setInspected({ card, slot: null, globalIndex: null })
+            }
+            onViewBinder={() => setMobilePanel('binder')}
+            existingCacheKeys={existingCacheKeys}
+            onRestoreSample={handleRestoreSample}
+            onAddEmptyPage={handleAddEmptyPage}
+            onClearAll={handleClearAll}
+            slotsPerPage={slotsPerPage}
+            isSyncing={isSyncing}
+          />
+        </div>
+
+        <section
+          aria-label="Visualização da pasta"
+          className={`${
+            mobilePanel === 'binder' ? 'flex' : 'hidden'
+          } lg:flex flex-1 flex-col items-center justify-start px-3 sm:px-6 lg:px-8 py-4 sm:py-6 bg-[radial-gradient(circle_at_top,_rgba(245,158,11,0.06),_transparent_55%)]`}
+        >
+          {/* Unified Binder Studio Control Card */}
+          <div className="w-full max-w-[920px] mb-4 rounded-xl bg-[#10141D] border border-white/10 overflow-hidden">
+            {/* Row 1: Binder Selector + Actions + Grid Size */}
+            <div className="p-3 flex flex-col md:flex-row md:items-center justify-between gap-3">
+              <div className="flex flex-wrap items-center gap-2 min-w-0">
+                <div className="flex items-center gap-1.5 text-xs text-slate-400 shrink-0">
+                  <Layers className="w-4 h-4 text-amber-400" />
+                  <label htmlFor="active-binder-select" className="font-medium text-slate-300">
+                    Pasta:
+                  </label>
+                </div>
+
+                <select
+                  id="active-binder-select"
+                  value={activeBinder.id}
+                  onChange={(e) => handleSelectBinder(e.target.value)}
+                  className="flex-1 min-w-[135px] sm:flex-initial sm:min-w-[165px] sm:max-w-[250px] px-3 py-1.5 rounded-lg bg-[#0B0D12] border border-white/12 focus:border-amber-400 focus:outline-none text-xs font-medium text-white"
+                >
+                  {binders.map((b) => {
+                    const cfg = BINDER_GRID_CONFIGS[b.size];
+                    return (
+                      <option key={b.id} value={b.id}>
+                        {b.name} ({cfg.label})
+                      </option>
+                    );
+                  })}
+                </select>
+
+                <button
+                  type="button"
+                  onClick={() => setBinderModal({ mode: 'create' })}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-amber-400 hover:bg-amber-300 text-slate-950 text-xs font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                >
+                  <FolderPlus className="w-3.5 h-3.5" />
+                  <span>Nova Binder</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => setBinderModal({ mode: 'rename', binder: activeBinder })}
+                  title="Renomear ou configurar binder"
+                  aria-label="Renomear ou configurar binder"
+                  className="p-1.5 rounded-lg bg-white/[0.04] hover:bg-white/[0.1] text-slate-300 hover:text-white border border-white/10 transition-colors cursor-pointer"
+                >
+                  <Pencil className="w-3.5 h-3.5" />
+                </button>
+
+                {binders.length > 1 && (
+                  <button
+                    type="button"
+                    onClick={() => setBinderModal({ mode: 'delete', binder: activeBinder })}
+                    title="Excluir binder atual"
+                    aria-label="Excluir binder atual"
+                    className="p-1.5 rounded-lg bg-white/[0.04] hover:bg-rose-500/20 text-slate-300 hover:text-rose-300 border border-white/10 transition-colors cursor-pointer"
+                  >
+                    <Trash2 className="w-3.5 h-3.5" />
+                  </button>
+                )}
+              </div>
+
+              {/* Grid Size Quick Switcher */}
+              <div className="flex flex-wrap items-center gap-2 shrink-0">
+                <span className="text-xs text-slate-400 whitespace-nowrap">Grade:</span>
+                <div
+                  className="inline-flex items-center p-0.5 rounded-lg bg-[#0B0D12] border border-white/10"
+                  role="group"
+                  aria-label="Tamanho da página da binder"
+                >
+                  {BINDER_GRID_SIZE_LIST.map((cfg) => {
+                    const isActive = gridSize === cfg.id;
+                    return (
+                      <button
+                        key={cfg.id}
+                        type="button"
+                        onClick={() => handleChangeGridSize(cfg.id)}
+                        title={cfg.description}
+                        className={`px-2 sm:px-2.5 py-1 rounded-md font-mono text-xs transition-colors whitespace-nowrap cursor-pointer ${
+                          isActive
+                            ? 'bg-[#1D2333] text-amber-300 font-semibold border border-amber-400/30'
+                            : 'text-slate-400 hover:text-white'
+                        }`}
+                      >
+                        {cfg.label}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            </div>
+
+            {/* Row 2: Collection KPIs + Filter Tabs directly above the binder */}
+            <div className="px-3 py-2 bg-[#0D1017] border-t border-white/8 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+              <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs">
+                <span className="text-slate-300 font-mono tabular-nums">
+                  <strong className="text-white">{totalCards}</strong> cartas
+                </span>
+                <span aria-hidden="true" className="text-slate-600">
+                  ·
+                </span>
+                <span className="text-emerald-400 font-mono tabular-nums">
+                  <strong>{ownedCards}</strong> Tenho
+                </span>
+                <span aria-hidden="true" className="text-slate-600">
+                  ·
+                </span>
+                <span className="text-rose-400 font-mono tabular-nums">
+                  <strong>{missingCards}</strong> Faltam
+                </span>
+                <span aria-hidden="true" className="text-slate-600">
+                  ·
+                </span>
+                <span className="text-amber-300 font-mono tabular-nums font-semibold">
+                  {completionPct}%
+                </span>
+              </div>
+
+              {/* Quick Filter Tabs */}
+              <div
+                className="inline-flex items-center p-0.5 bg-[#0B0D12] border border-white/10 rounded-lg self-start sm:self-auto"
+                role="tablist"
+                aria-label="Filtrar cartas da pasta"
+              >
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={filter === 'all'}
+                  onClick={() => setFilter('all')}
+                  className={`px-2.5 py-1 text-[11px] font-medium rounded-md transition-colors whitespace-nowrap cursor-pointer ${
+                    filter === 'all'
+                      ? 'bg-[#1D2333] text-white'
+                      : 'text-slate-400 hover:text-slate-200'
+                  }`}
+                >
+                  Todas
+                </button>
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={filter === 'owned'}
+                  onClick={() => setFilter('owned')}
+                  className={`px-2.5 py-1 text-[11px] font-medium rounded-md transition-colors whitespace-nowrap cursor-pointer ${
+                    filter === 'owned'
+                      ? 'bg-emerald-500/20 text-emerald-300'
+                      : 'text-slate-400 hover:text-slate-200'
+                  }`}
+                >
+                  Tenho
+                </button>
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={filter === 'missing'}
+                  onClick={() => setFilter('missing')}
+                  className={`px-2.5 py-1 text-[11px] font-medium rounded-md transition-colors whitespace-nowrap cursor-pointer ${
+                    filter === 'missing'
+                      ? 'bg-rose-500/20 text-rose-300'
+                      : 'text-slate-400 hover:text-slate-200'
+                  }`}
+                >
+                  Faltantes
+                </button>
+              </div>
+            </div>
+
+            {/* Thin Progress Bar anchored to bottom of Studio Control Card */}
+            <div
+              className="h-1 w-full bg-white/[0.06]"
+              role="progressbar"
+              aria-valuenow={completionPct}
+              aria-valuemin={0}
+              aria-valuemax={100}
+              aria-label="Progresso da coleção"
+            >
+              <div
+                className="h-full bg-gradient-to-r from-emerald-500 to-amber-400 transition-all duration-300"
+                style={{ width: `${completionPct}%` }}
+              />
+            </div>
+          </div>
+
+          {/* Empty Binder Quick-Start Hint */}
+          {totalCards === 0 && (
+            <div className="w-full max-w-[920px] mb-4 px-4 py-2.5 rounded-xl bg-amber-400/8 border border-amber-400/20 flex flex-wrap items-center justify-between gap-2 text-xs">
+              <span className="text-slate-300">
+                Esta pasta está vazia — busque cartas ao lado, cole sua lista em texto ou escaneie uma foto.
+              </span>
+              <div className="flex items-center gap-2 shrink-0">
+                <button
+                  type="button"
+                  onClick={openSearchPanel}
+                  className="px-2.5 py-1 rounded-md bg-amber-400 hover:bg-amber-300 text-slate-950 font-semibold cursor-pointer"
+                >
+                  Buscar Cartas
+                </button>
+                <button
+                  type="button"
+                  onClick={handleRestoreSample}
+                  className="px-2.5 py-1 rounded-md bg-white/[0.06] hover:bg-white/[0.12] text-slate-200 border border-white/10 cursor-pointer"
+                >
+                  Modelo 151
+                </button>
+              </div>
+            </div>
+          )}
+
+          <CardTrayBar
+            items={trayCards}
+            currentPageNumber={currentPage + 1}
+            onPlaceOnCurrentPage={handlePlaceTrayCardOnCurrentPage}
+            onToggleTrayItemMissing={handleToggleTrayItemMissing}
+            onRemoveTrayItem={handleRemoveTrayItem}
+            onClearTray={handleClearTray}
+          />
+
+          <BinderGrid
+            slots={slots}
+            gridSize={gridSize}
+            currentPage={currentPage}
+            totalPages={totalPages}
+            onPageChange={setCurrentPage}
+            onAddPage={handleAddEmptyPage}
+            onOpenFullPage={() => setIsFullPageOpen(true)}
+            getSlotState={getSlotState}
+            filter={filter}
+            onSwapSlots={handleSwapSlots}
+            onDropFromTray={handleDropFromTray}
+            onToggleMissing={handleToggleMissing}
+            onMoveToTray={handleMoveToTray}
+            onClearSlot={handleClearSlot}
+            onRetryFetch={handleRetryFetch}
+            onInspectCard={(card, slot, globalIndex) =>
+              setInspected({ card, slot, globalIndex })
+            }
+          />
+        </section>
+      </main>
+
+      {/* Full-Page Viewport-Fitted View */}
+      <FullPageBinderView
+        isOpen={isFullPageOpen}
+        binderName={activeBinder.name}
+        gridSize={gridSize}
+        slots={slots}
+        currentPage={currentPage}
+        totalPages={totalPages}
+        filter={filter}
+        onFilterChange={setFilter}
+        onPageChange={setCurrentPage}
+        onClose={() => setIsFullPageOpen(false)}
+        getSlotState={getSlotState}
+        onInspectCard={(card, slot, globalIndex) =>
+          setInspected({ card, slot, globalIndex })
+        }
+      />
+
+      {/* Beta Photo Scanner Modal */}
+      <ScannerModal
+        isOpen={isScannerOpen}
+        onClose={() => setIsScannerOpen(false)}
+        currentPageNumber={currentPage + 1}
+        onAppendLines={handleAppendScannedLines}
+        onReplaceCurrentPage={handleReplaceCurrentPage}
+      />
+
+      {/* High-Res Card Inspect Modal */}
+      <CardInspectModal
+        card={inspected?.card ?? null}
+        slot={inspectedSlot}
+        globalIndex={inspected?.globalIndex ?? null}
+        totalPages={totalPages}
+        onClose={() => setInspected(null)}
+        onToggleMissing={handleToggleMissing}
+        onMoveToTray={handleMoveToTray}
+        onMoveToPage={handleMoveSlotToPage}
+        onClearSlot={handleClearSlot}
+        onAddFromPreview={(card, isMissing) =>
+          handleAddCatalogCard(card, isMissing)
+        }
+      />
+
+      {/* Create / Rename / Delete Binder Modal */}
+      <BinderManagerModal
+        modalState={binderModal}
+        defaultLanguage={language}
+        onClose={() => setBinderModal(null)}
+        onCreateBinder={handleCreateBinder}
+        onRenameBinder={handleRenameBinder}
+        onDeleteBinder={handleDeleteBinder}
+      />
+    </div>
+  );
+}

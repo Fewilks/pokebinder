@@ -1,0 +1,6 @@
+{
+  "name": "PokéVault Binder",
+  "description": "Pasta online interativa 3x3 de Pokémon TCG com busca automática de cartas, reordenação por drag-and-drop e scanner de fotos por visão computacional.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

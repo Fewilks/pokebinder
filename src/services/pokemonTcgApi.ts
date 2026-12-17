@@ -1,0 +1,802 @@
+import type {
+  BinderSlot,
+  CachedCardEntry,
+  CardLanguage,
+  CatalogSearchParams,
+  PokemonCardData,
+} from '../types/binder';
+import {
+  buildImageHierarchy,
+  findSet,
+  limitlessUrl,
+  PRIORITY_TCGDEX_SETS,
+  PT_BR_CARD_ALIASES,
+  ptcgIoUrl,
+  stripLeadingZeros,
+  tcgdexUrl,
+} from './setSync';
+import {
+  clearTcgdexCache,
+  fetchTcgdexCardDetail,
+  fetchTcgdexRarities,
+  fetchTcgdexSet,
+  fetchTcgdexSetsList,
+  findCardByNumberInSet,
+  findCardInSets,
+  normalizeCardLookup,
+  searchTcgdexCatalog,
+  type TcgdexCardBrief,
+  type TcgdexSetSummary,
+} from './tcgdexRuntime';
+
+const CACHE_STORAGE_KEY = 'pokevault_tcg_card_cache_v5';
+const CACHE_TTL_MS = 1000 * 60 * 60 * 24 * 14; // 14 days
+
+const memoryCache = new Map<string, CachedCardEntry>();
+const inflightRequests = new Map<string, Promise<CachedCardEntry>>();
+
+let cacheLoaded = false;
+
+function ensureCacheLoaded(): void {
+  if (cacheLoaded) return;
+  cacheLoaded = true;
+  try {
+    localStorage.removeItem('pokevault_tcg_card_cache_v1');
+    localStorage.removeItem('pokevault_tcg_card_cache_v2');
+    localStorage.removeItem('pokevault_tcg_card_cache_v3');
+    localStorage.removeItem('pokevault_tcg_card_cache_v4');
+    const raw = localStorage.getItem(CACHE_STORAGE_KEY);
+    if (!raw) return;
+    const parsed = JSON.parse(raw) as Record<string, CachedCardEntry>;
+    const now = Date.now();
+    for (const [key, entry] of Object.entries(parsed)) {
+      if (
+        entry &&
+        entry.status === 'success' &&
+        entry.card &&
+        typeof entry.cachedAt === 'number' &&
+        now - entry.cachedAt < CACHE_TTL_MS
+      ) {
+        memoryCache.set(key, entry);
+      }
+    }
+  } catch {
+    // Ignore corrupted cache
+  }
+}
+
+function persistCache(): void {
+  try {
+    const obj: Record<string, CachedCardEntry> = {};
+    for (const [key, val] of memoryCache.entries()) {
+      if (val.status === 'success' && val.card) {
+        obj[key] = val;
+      }
+    }
+    localStorage.setItem(CACHE_STORAGE_KEY, JSON.stringify(obj));
+  } catch {
+    // Quota exceeded or private mode
+  }
+}
+
+export function clearCardCache(): void {
+  memoryCache.clear();
+  clearTcgdexCache();
+  try {
+    localStorage.removeItem('pokevault_tcg_card_cache_v1');
+    localStorage.removeItem('pokevault_tcg_card_cache_v2');
+    localStorage.removeItem('pokevault_tcg_card_cache_v3');
+    localStorage.removeItem('pokevault_tcg_card_cache_v4');
+    localStorage.removeItem(CACHE_STORAGE_KEY);
+  } catch {
+    // ignore
+  }
+}
+
+export function getSlotCacheKey(baseCacheKey: string, lang: CardLanguage = 'en'): string {
+  return `${lang}:${baseCacheKey}`;
+}
+
+export function getCachedCard(
+  baseCacheKey: string,
+  lang: CardLanguage = 'en',
+): CachedCardEntry | undefined {
+  ensureCacheLoaded();
+  return memoryCache.get(getSlotCacheKey(baseCacheKey, lang));
+}
+
+export function primeCardCache(
+  baseCacheKey: string,
+  card: PokemonCardData,
+  lang: CardLanguage = 'en',
+): void {
+  if (!baseCacheKey || !card) return;
+  ensureCacheLoaded();
+  const entry: CachedCardEntry = {
+    status: 'success',
+    card: enrichCardHdImages(card, lang),
+    cachedAt: Date.now(),
+  };
+  memoryCache.set(getSlotCacheKey(baseCacheKey, lang), entry);
+  if (card.language && card.language !== lang) {
+    memoryCache.set(getSlotCacheKey(baseCacheKey, card.language), entry);
+  }
+  persistCache();
+}
+
+export function getCacheStats(): { count: number } {
+  ensureCacheLoaded();
+  return { count: memoryCache.size };
+}
+
+async function fetchJsonWithTimeout<T>(url: string, timeoutMs = 10000): Promise<T> {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    const response = await fetch(url, {
+      signal: controller.signal,
+      headers: { Accept: 'application/json' },
+    });
+    if (!response.ok) {
+      throw new Error(`HTTP ${response.status}`);
+    }
+    return (await response.json()) as T;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+function buildHdFallbackChain(
+  largeUrl: string,
+  smallUrl: string,
+  dexNumbers?: number[],
+  extraUrls: string[] = [],
+  setCode?: string,
+  cardNumber?: string,
+  lang: CardLanguage = 'en',
+): string[] {
+  const candidates: string[] = [];
+
+  if (largeUrl) {
+    candidates.push(largeUrl);
+    if (!largeUrl.startsWith('/api/')) {
+      candidates.push(`/api/tcg/image?url=${encodeURIComponent(largeUrl)}`);
+    }
+  }
+
+  for (const extra of extraUrls) {
+    if (extra) {
+      candidates.push(extra);
+      if (!extra.startsWith('/api/')) {
+        candidates.push(`/api/tcg/image?url=${encodeURIComponent(extra)}`);
+      }
+    }
+  }
+
+  if (setCode && cardNumber) {
+    const mappedLang: 'pt' | 'en' = lang === 'pt' ? 'pt' : 'en';
+    candidates.push(...buildImageHierarchy(setCode, cardNumber, mappedLang));
+  }
+
+  if (smallUrl && smallUrl !== largeUrl) {
+    candidates.push(smallUrl);
+    if (!smallUrl.startsWith('/api/')) {
+      candidates.push(`/api/tcg/image?url=${encodeURIComponent(smallUrl)}`);
+    }
+  }
+
+  if (dexNumbers && dexNumbers.length > 0 && dexNumbers[0] > 0) {
+    const dexArt = `https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/other/official-artwork/${dexNumbers[0]}.png`;
+    candidates.push(dexArt);
+    candidates.push(`/api/tcg/image?url=${encodeURIComponent(dexArt)}`);
+  }
+
+  return Array.from(new Set(candidates.filter(Boolean)));
+}
+
+function enrichCardHdImages(
+  card: PokemonCardData,
+  lang: CardLanguage = 'en',
+): PokemonCardData {
+  const large = card.images.large || card.images.small;
+  const small = card.images.small || card.images.large;
+  return {
+    ...card,
+    language: card.language ?? lang,
+    images: { small, large },
+    fallbackImages: buildHdFallbackChain(
+      large,
+      small,
+      card.nationalPokedexNumbers,
+      card.fallbackImages ?? [],
+      card.set?.id,
+      card.number,
+      lang,
+    ),
+  };
+}
+
+async function lookupViaServer(
+  slot: BinderSlot,
+  lang: CardLanguage,
+): Promise<PokemonCardData | null> {
+  const params = new URLSearchParams();
+  if (slot.setId && slot.cardNumber) {
+    const mapped = findSet(slot.setId);
+    params.set('setId', mapped?.ptcgIo || slot.setId);
+    params.set('number', slot.cardNumber);
+  } else if (slot.cardName) {
+    const norm = normalizeCardLookup(slot.cardName);
+    const aliased = PT_BR_CARD_ALIASES[norm] ?? slot.cardName;
+    params.set('name', aliased);
+  } else {
+    return null;
+  }
+
+  const res = await fetchJsonWithTimeout<{ card?: PokemonCardData | null }>(
+    `/api/tcg/lookup?${params.toString()}`,
+    12000,
+  );
+  return res.card ? enrichCardHdImages(res.card, lang) : null;
+}
+
+const clientGithubSetCache = new Map<string, PokemonCardData[]>();
+
+async function lookupFromGithubSet(
+  setId: string,
+  cardNumber: string,
+  lang: CardLanguage,
+): Promise<PokemonCardData | null> {
+  const mapped = findSet(setId);
+  const canonicalSetId = mapped?.ptcgIo || setId.toLowerCase();
+  const numLower = cardNumber.toLowerCase();
+  const stripped = stripLeadingZeros(cardNumber).toLowerCase();
+
+  try {
+    let setCards = clientGithubSetCache.get(canonicalSetId);
+    if (!setCards) {
+      const rawList = await fetchJsonWithTimeout<
+        Array<{
+          id: string;
+          name: string;
+          number: string;
+          rarity?: string;
+          artist?: string;
+          hp?: string;
+          types?: string[];
+          nationalPokedexNumbers?: number[];
+          images?: { small?: string; large?: string };
+        }>
+      >(
+        `https://raw.githubusercontent.com/PokemonTCG/pokemon-tcg-data/master/cards/en/${encodeURIComponent(canonicalSetId)}.json`,
+        10000,
+      );
+
+      setCards = rawList.map((c) => {
+        const large =
+          c.images?.large ||
+          ptcgIoUrl(canonicalSetId, c.number, true) ||
+          limitlessUrl(canonicalSetId, c.number) ||
+          '';
+        const small =
+          c.images?.small ||
+          ptcgIoUrl(canonicalSetId, c.number, false) ||
+          large;
+
+        return enrichCardHdImages(
+          {
+            id: c.id,
+            name: c.name,
+            number: c.number,
+            rarity: c.rarity,
+            artist: c.artist,
+            hp: c.hp,
+            types: c.types,
+            nationalPokedexNumbers: c.nationalPokedexNumbers,
+            set: {
+              id: canonicalSetId,
+              name: mapped?.name || canonicalSetId.toUpperCase(),
+              series: 'Pokémon TCG',
+              printedTotal: rawList.length,
+            },
+            images: { small, large },
+            source: 'pokemon-tcg-data',
+          },
+          lang,
+        );
+      });
+      clientGithubSetCache.set(canonicalSetId, setCards);
+    }
+
+    return (
+      setCards.find((c) => c.number.toLowerCase() === numLower) ??
+      setCards.find((c) => c.number.toLowerCase() === stripped) ??
+      null
+    );
+  } catch {
+    return null;
+  }
+}
+
+function buildTcgdexSetCandidates(setId: string): string[] {
+  const mapped = findSet(setId);
+  const candidates: string[] = [];
+  if (mapped?.tcgdexSet) candidates.push(mapped.tcgdexSet);
+  const lower = setId.toLowerCase();
+  candidates.push(lower);
+  if (lower.includes('pt')) {
+    const withDot = lower.replace('pt', '.');
+    candidates.push(withDot);
+    const padded = withDot.replace(/^(sv)(\d)(?=\.)/, '$10$2');
+    if (padded !== withDot) candidates.push(padded);
+  }
+  const svPadded = lower.replace(/^(sv)(\d)$/, '$10$2');
+  if (svPadded !== lower) candidates.push(svPadded);
+  return Array.from(new Set(candidates));
+}
+
+function extractSetIdFromBrief(brief: TcgdexCardBrief): string {
+  const suffix = `-${brief.localId}`;
+  if (brief.localId && brief.id.endsWith(suffix) && brief.id.length > suffix.length) {
+    return brief.id.slice(0, -suffix.length);
+  }
+  const lastDash = brief.id.lastIndexOf('-');
+  if (lastDash > 0) {
+    return brief.id.slice(0, lastDash);
+  }
+  return brief.id || 'tcgdex';
+}
+
+async function mapTcgdexCardToPokemonData(
+  brief: TcgdexCardBrief,
+  lang: CardLanguage,
+  setMeta?: { id: string; name: string; printedTotal?: number },
+  enrichDetail = true,
+): Promise<PokemonCardData | null> {
+  const detail = enrichDetail ? await fetchTcgdexCardDetail(brief.id, lang) : null;
+  const baseImage = detail?.image || brief.image;
+  if (!baseImage) return null;
+
+  const large = `${baseImage}/high.webp`;
+  const small = `${baseImage}/low.webp`;
+  const resolvedSetId = detail?.set?.id || setMeta?.id || extractSetIdFromBrief(brief);
+  const mapped = findSet(resolvedSetId);
+
+  return enrichCardHdImages(
+    {
+      id: detail?.id || brief.id,
+      name: detail?.name || brief.name,
+      number: detail?.localId || brief.localId,
+      rarity: detail?.rarity,
+      artist: detail?.illustrator,
+      supertype: detail?.category,
+      hp: detail?.hp ? String(detail.hp) : undefined,
+      types: detail?.types,
+      nationalPokedexNumbers: detail?.dexId,
+      language: lang,
+      set: {
+        id: mapped?.ptcgIo || resolvedSetId,
+        name: detail?.set?.name || setMeta?.name || mapped?.name || resolvedSetId.toUpperCase(),
+        series: 'Pokémon TCG',
+        printedTotal:
+          detail?.set?.cardCount?.official ||
+          detail?.set?.cardCount?.total ||
+          setMeta?.printedTotal ||
+          0,
+      },
+      images: { small, large },
+      fallbackImages: [`${baseImage}/high.png`],
+      source: 'tcgdex',
+    },
+    lang,
+  );
+}
+
+async function lookupFromTcgdexClient(
+  slot: BinderSlot,
+  preferredLang: CardLanguage = 'en',
+): Promise<PokemonCardData | null> {
+  const langOrder: CardLanguage[] =
+    preferredLang === 'en' ? ['en', 'pt'] : [preferredLang, 'en'];
+
+  if (slot.setId && slot.cardNumber) {
+    const tcgdexSetIds = buildTcgdexSetCandidates(slot.setId);
+    for (const lang of langOrder) {
+      for (const tcgdexSetId of tcgdexSetIds) {
+        const hit = await findCardByNumberInSet(tcgdexSetId, slot.cardNumber, lang);
+        if (hit && hit.card.image) {
+          const card = await mapTcgdexCardToPokemonData(
+            hit.card,
+            lang,
+            {
+              id: hit.set.id,
+              name: hit.set.name,
+              printedTotal: hit.set.cardCount?.official || hit.set.cards.length,
+            },
+            true,
+          );
+          if (card) return card;
+        }
+      }
+    }
+  } else if (slot.cardName) {
+    const norm = normalizeCardLookup(slot.cardName);
+    const englishAlias = PT_BR_CARD_ALIASES[norm] ?? slot.cardName;
+
+    for (const lang of langOrder) {
+      const searchName = lang === 'en' ? englishAlias : slot.cardName;
+      const setHit = await findCardInSets(PRIORITY_TCGDEX_SETS, searchName, lang);
+      if (setHit && setHit.card.image) {
+        const card = await mapTcgdexCardToPokemonData(
+          setHit.card,
+          lang,
+          {
+            id: setHit.set.id,
+            name: setHit.set.name,
+            printedTotal: setHit.set.cardCount?.official || setHit.set.cards.length,
+          },
+          true,
+        );
+        if (card) return card;
+      }
+
+      const globalRes = await searchTcgdexCatalog({
+        query: searchName,
+        lang,
+      });
+      const withImg = globalRes.cards.filter((c) => Boolean(c.image));
+      if (withImg.length > 0) {
+        const lowerTarget = normalizeCardLookup(searchName);
+        const exact =
+          withImg.find((c) => normalizeCardLookup(c.name) === lowerTarget) ??
+          withImg[withImg.length - 1];
+        const card = await mapTcgdexCardToPokemonData(exact, lang, undefined, true);
+        if (card) return card;
+      }
+    }
+  }
+
+  return null;
+}
+
+async function lookupFromPokedexClient(
+  identifier: string,
+  lang: CardLanguage = 'en',
+): Promise<PokemonCardData | null> {
+  const slug = identifier
+    .trim()
+    .toLowerCase()
+    .replace(/\s+(ex|vmax|vstar|v|gx)$/i, '')
+    .replace(/[^a-z0-9-]/g, '-')
+    .replace(/-+/g, '-')
+    .replace(/^-|-$/g, '');
+
+  if (!slug) return null;
+
+  try {
+    const poke = await fetchJsonWithTimeout<{
+      id: number;
+      name: string;
+      types?: Array<{ type: { name: string } }>;
+      stats?: Array<{ base_stat: number; stat: { name: string } }>;
+      sprites?: {
+        other?: {
+          'official-artwork'?: { front_default?: string };
+          home?: { front_default?: string };
+        };
+      };
+    }>(`https://pokeapi.co/api/v2/pokemon/${encodeURIComponent(slug)}`, 8000);
+
+    const artHd =
+      poke.sprites?.other?.['official-artwork']?.front_default ||
+      poke.sprites?.other?.home?.front_default ||
+      `https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/other/official-artwork/${poke.id}.png`;
+
+    const hpStat = poke.stats?.find((s) => s.stat.name === 'hp')?.base_stat;
+
+    return enrichCardHdImages(
+      {
+        id: `pokedex-${poke.id}`,
+        name: poke.name.charAt(0).toUpperCase() + poke.name.slice(1),
+        number: String(poke.id).padStart(3, '0'),
+        rarity: 'Pokédex Oficial',
+        supertype: 'Pokémon',
+        hp: hpStat ? String(hpStat) : undefined,
+        types: poke.types?.map((t) => t.type.name),
+        nationalPokedexNumbers: [poke.id],
+        language: lang,
+        set: {
+          id: 'pokedex',
+          name: 'Pokédex Oficial',
+          series: 'PokéAPI HD',
+          printedTotal: 1025,
+        },
+        images: { small: artHd, large: artHd },
+        source: 'pokedex',
+      },
+      lang,
+    );
+  } catch {
+    return null;
+  }
+}
+
+async function fallbackDirectLookup(
+  slot: BinderSlot,
+  lang: CardLanguage,
+): Promise<PokemonCardData | null> {
+  if (slot.setId && slot.cardNumber) {
+    const mapped = findSet(slot.setId);
+    const ptcgSetId = mapped?.ptcgIo || slot.setId.toLowerCase();
+    const stripped = stripLeadingZeros(slot.cardNumber);
+
+    // 1. Official GitHub pokemon-tcg-data CDN (HD _hires.png)
+    const githubCard = await lookupFromGithubSet(slot.setId, slot.cardNumber, lang);
+    if (githubCard) return githubCard;
+
+    // 2. Official api.pokemontcg.io
+    try {
+      const q = `set.id:${ptcgSetId} number:${stripped}`;
+      const json = await fetchJsonWithTimeout<{ data?: PokemonCardData[] }>(
+        `https://api.pokemontcg.io/v2/cards?q=${encodeURIComponent(q)}&pageSize=1`,
+        10000,
+      );
+      if (json.data?.[0]) {
+        return enrichCardHdImages({ ...json.data[0], source: 'pokemontcg-api' }, lang);
+      }
+    } catch {
+      // ignore 404 / 500
+    }
+
+    // 3. Direct LimitlessTCG / TCGdex URL fallback if set is mapped
+    if (mapped) {
+      const mappedLang: 'pt' | 'en' = lang === 'pt' ? 'pt' : 'en';
+      const directHd =
+        tcgdexUrl(slot.setId, slot.cardNumber, mappedLang) ||
+        limitlessUrl(slot.setId, slot.cardNumber) ||
+        ptcgIoUrl(slot.setId, slot.cardNumber, true);
+      if (directHd) {
+        return enrichCardHdImages(
+          {
+            id: `${mapped.tpci}-${stripped}`,
+            name: `${mapped.name} #${stripped}`,
+            number: stripped,
+            set: {
+              id: mapped.ptcgIo || mapped.tpci.toLowerCase(),
+              name: mapped.name,
+              series: 'Pokémon TCG',
+              printedTotal: 0,
+            },
+            images: { small: directHd, large: directHd },
+            source: 'pokemon-tcg-data',
+          },
+          lang,
+        );
+      }
+    }
+
+    // 4. Pokédex Oficial fallback for 151 set numbers (1..151 match National Dex)
+    if ((ptcgSetId === 'sv3pt5' || slot.setId.toLowerCase() === 'mew') && /^\d+$/.test(stripped)) {
+      const numVal = Number.parseInt(stripped, 10);
+      if (numVal >= 1 && numVal <= 151) {
+        const dexCard = await lookupFromPokedexClient(String(numVal), lang);
+        if (dexCard) return dexCard;
+      }
+    }
+  } else if (slot.cardName) {
+    // 1. Official api.pokemontcg.io by name
+    const norm = normalizeCardLookup(slot.cardName);
+    const searchName = PT_BR_CARD_ALIASES[norm] ?? slot.cardName;
+    try {
+      const safe = searchName.replace(/"/g, '').trim();
+      const json = await fetchJsonWithTimeout<{ data?: PokemonCardData[] }>(
+        `https://api.pokemontcg.io/v2/cards?q=${encodeURIComponent(`name:"${safe}"`)}&orderBy=-set.releaseDate&pageSize=1`,
+        10000,
+      );
+      if (json.data?.[0]) {
+        return enrichCardHdImages({ ...json.data[0], source: 'pokemontcg-api' }, lang);
+      }
+    } catch {
+      // ignore 404 / 500
+    }
+
+    // 2. Pokédex Oficial fallback
+    const dexCard = await lookupFromPokedexClient(searchName, lang);
+    if (dexCard) return dexCard;
+  }
+
+  return null;
+}
+
+const MAX_CONCURRENT = 6;
+let activeCount = 0;
+const waitQueue: Array<() => void> = [];
+
+async function withConcurrencyLimit<T>(fn: () => Promise<T>): Promise<T> {
+  if (activeCount >= MAX_CONCURRENT) {
+    await new Promise<void>((resolve) => waitQueue.push(resolve));
+  }
+  activeCount++;
+  try {
+    return await fn();
+  } finally {
+    activeCount--;
+    const next = waitQueue.shift();
+    if (next) next();
+  }
+}
+
+export async function fetchCardForSlot(
+  slot: BinderSlot,
+  forceRefresh = false,
+  lang: CardLanguage = 'en',
+): Promise<CachedCardEntry> {
+  ensureCacheLoaded();
+
+  if (slot.kind === 'empty' || !slot.cacheKey) {
+    return { status: 'not_found', card: null, cachedAt: Date.now() };
+  }
+
+  const scopedKey = getSlotCacheKey(slot.cacheKey, lang);
+
+  if (!forceRefresh) {
+    const cached = memoryCache.get(scopedKey);
+    if (cached && cached.status === 'success' && cached.card) {
+      return cached;
+    }
+  }
+
+  const existingInflight = inflightRequests.get(scopedKey);
+  if (existingInflight) {
+    return existingInflight;
+  }
+
+  const promise = withConcurrencyLimit(async (): Promise<CachedCardEntry> => {
+    let foundCard: PokemonCardData | null = null;
+
+    // 1. Prioritize tcgdexRuntime directly (instant 2-level cache, supports PT/EN/ES/JA HD scans)
+    foundCard = await lookupFromTcgdexClient(slot, lang);
+
+    // 2. Server-side multi-source lookup (GitHub pokemon-tcg-data HD + TCGdex HD + pokemontcg.io + Pokédex)
+    if (!foundCard) {
+      try {
+        foundCard = await lookupViaServer(slot, lang);
+      } catch {
+        foundCard = null;
+      }
+    }
+
+    // 3. Resilient client-side fallback chain (GitHub HD -> pokemontcg.io -> LimitlessTCG -> Pokédex Oficial)
+    if (!foundCard) {
+      foundCard = await fallbackDirectLookup(slot, lang);
+    }
+
+    const entry: CachedCardEntry = {
+      status: foundCard ? 'success' : 'not_found',
+      card: foundCard,
+      cachedAt: Date.now(),
+    };
+
+    if (entry.status === 'success') {
+      memoryCache.set(scopedKey, entry);
+      persistCache();
+    }
+    return entry;
+  }).finally(() => {
+    inflightRequests.delete(scopedKey);
+  });
+
+  inflightRequests.set(scopedKey, promise);
+  return promise;
+}
+
+export interface CatalogSearchResult {
+  cards: PokemonCardData[];
+  totalMatched: number;
+}
+
+export async function searchCardsCatalog(
+  params: CatalogSearchParams,
+  limit = 36,
+): Promise<CatalogSearchResult> {
+  const { query, setId, rarity, lang } = params;
+  const trimmedQuery = query.trim();
+
+  if (!trimmedQuery && !setId && !rarity) {
+    return { cards: [], totalMatched: 0 };
+  }
+
+  const normQuery = normalizeCardLookup(trimmedQuery);
+  const aliasedQuery =
+    lang === 'en' && PT_BR_CARD_ALIASES[normQuery]
+      ? PT_BR_CARD_ALIASES[normQuery]
+      : trimmedQuery;
+
+  const { cards: rawBriefs, setInfo } = await searchTcgdexCatalog({
+    query: aliasedQuery,
+    setId,
+    rarity,
+    lang,
+  });
+
+  const sliced = rawBriefs.slice(0, limit);
+
+  // Map brief results (and enrich top 12 with full rarity/illustrator metadata in parallel)
+  const mappedCards = await Promise.all(
+    sliced.map(async (brief, index) => {
+      const card = await mapTcgdexCardToPokemonData(
+        brief,
+        lang,
+        setInfo
+          ? {
+              id: setInfo.id,
+              name: setInfo.name,
+              printedTotal: setInfo.cardCount?.official || setInfo.cards.length,
+            }
+          : undefined,
+        index < 12,
+      );
+      if (card) return card;
+
+      // Fallback card if TCGdex brief lacked image URL
+      const derivedSet = setInfo?.id || extractSetIdFromBrief(brief) || setId || 'sv3pt5';
+      const mapped = findSet(derivedSet);
+      const fallbackUrl =
+        ptcgIoUrl(derivedSet, brief.localId, true) ||
+        limitlessUrl(derivedSet, brief.localId) ||
+        '';
+      if (!fallbackUrl) return null;
+
+      return enrichCardHdImages(
+        {
+          id: brief.id,
+          name: brief.name,
+          number: brief.localId,
+          rarity: rarity || undefined,
+          language: lang,
+          set: {
+            id: mapped?.ptcgIo || derivedSet,
+            name: setInfo?.name || mapped?.name || derivedSet.toUpperCase(),
+            series: 'Pokémon TCG',
+            printedTotal: setInfo?.cardCount?.official || 0,
+          },
+          images: { small: fallbackUrl, large: fallbackUrl },
+          source: 'tcgdex',
+        },
+        lang,
+      );
+    }),
+  );
+
+  let results = mappedCards.filter((c): c is PokemonCardData => c !== null);
+
+  // Pokédex fallback when searching by name with no TCGdex results
+  if (results.length === 0 && trimmedQuery && !setId && !rarity) {
+    const dexCard = await lookupFromPokedexClient(aliasedQuery || trimmedQuery, lang);
+    if (dexCard) {
+      results = [dexCard];
+    }
+  }
+
+  return {
+    cards: results,
+    totalMatched: rawBriefs.length > 0 ? rawBriefs.length : results.length,
+  };
+}
+
+export function getBinderLineForCard(card: PokemonCardData): string {
+  if (card.set.id && card.set.id !== 'tcgdex' && card.set.id !== 'pokedex') {
+    const mapped = findSet(card.set.id);
+    const preferredSet = mapped?.ptcgIo || card.set.id.toLowerCase();
+    const cleanNum = stripLeadingZeros(card.number);
+    return `${preferredSet} ${cleanNum}`;
+  }
+  return card.name;
+}
+
+export {
+  fetchTcgdexSet,
+  fetchTcgdexSetsList,
+  fetchTcgdexRarities,
+  type TcgdexSetSummary,
+};

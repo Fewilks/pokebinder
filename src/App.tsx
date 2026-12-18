@@ -61,6 +61,7 @@ import { BinderManagerModal, type BinderModalState } from './components/BinderMa
 import { CardTrayBar } from './components/CardTrayBar';
 import { FullPageBinderView } from './components/FullPageBinderView';
 import { MissingLinksModal } from './components/MissingLinksModal';
+import { PdfExportModal } from './components/PdfExportModal';
 import { AuthModal, type CloudSyncStatus } from './components/AuthModal';
 import { LoginScreen } from './components/LoginScreen';
 import { useIsSpreadCapable, getBinderSpread } from './hooks/useSpreadLayout';
@@ -168,6 +169,7 @@ export default function App() {
     loadBinderCustomizations(),
   );
   const [isFullPageOpen, setIsFullPageOpen] = React.useState(false);
+  const [isPdfExportOpen, setIsPdfExportOpen] = React.useState(false);
   const [isMissingLinksOpen, setIsMissingLinksOpen] = React.useState(false);
   const [isAuthModalOpen, setIsAuthModalOpen] = React.useState(false);
   const [theme, setTheme] = React.useState<ThemeMode>(getInitialTheme);
@@ -1827,6 +1829,7 @@ export default function App() {
             onPageChange={setCurrentPage}
             onAddPage={handleAddEmptyPage}
             onOpenFullPage={() => setIsFullPageOpen(true)}
+            onOpenPdfExport={() => setIsPdfExportOpen(true)}
             getSlotState={getSlotState}
             filter={filter}
             onSwapSlots={handleSwapSlots}
@@ -1842,7 +1845,7 @@ export default function App() {
         </section>
       </main>
 
-      {/* Full-Page Viewport-Fitted View */}
+      {/* Presentation Mode (Slideshow + Cover + Fullscreen) */}
       <FullPageBinderView
         isOpen={isFullPageOpen}
         binderName={activeBinder.name}
@@ -1850,11 +1853,16 @@ export default function App() {
         slots={slots}
         currentPage={currentPage}
         totalPages={totalPages}
+        totalCards={totalCards}
+        ownedCards={ownedCards}
+        coverImage={activeCustomization.coverImage}
+        startOnCover={isCoverOpen}
         filter={filter}
         cardBorder={activeBorderTheme}
         getCardBorder={getCardBorderForActive}
         onFilterChange={setFilter}
         onPageChange={setCurrentPage}
+        onOpenPdfExport={() => setIsPdfExportOpen(true)}
         onClose={() => setIsFullPageOpen(false)}
         getSlotState={getSlotState}
         onInspectCard={(card, slot, globalIndex) =>
@@ -1906,6 +1914,23 @@ export default function App() {
         onClose={() => setIsMissingLinksOpen(false)}
         binderName={activeBinder.name}
         missingSlots={missingSlotsList}
+      />
+
+      {/* Binder PDF Exporter Modal */}
+      <PdfExportModal
+        isOpen={isPdfExportOpen}
+        onClose={() => setIsPdfExportOpen(false)}
+        binderName={activeBinder.name}
+        gridSize={gridSize}
+        slots={slots}
+        totalPages={totalPages}
+        currentFilter={filter}
+        coverImage={activeCustomization.coverImage}
+        getSlotCard={(slot) =>
+          getSlotState(slot).card ??
+          (slot?.cacheKey ? getCachedCard(slot.cacheKey, language)?.card ?? null : null)
+        }
+        getCardBorder={getCardBorderForActive}
       />
 
       {/* Email + 4-Digit PIN Login & Firebase Cloud Sync Modal */}

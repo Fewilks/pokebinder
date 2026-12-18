@@ -1,5 +1,12 @@
 import React from 'react';
-import { BookOpen, ChevronLeft, ChevronRight, Maximize2, Plus } from 'lucide-react';
+import {
+  BookOpen,
+  ChevronLeft,
+  ChevronRight,
+  FileDown,
+  Presentation,
+  Plus,
+} from 'lucide-react';
 import type {
   BinderFilter,
   BinderGridSize,
@@ -36,6 +43,7 @@ interface BinderGridProps {
   onPageChange: (page: number) => void;
   onAddPage: () => void;
   onOpenFullPage?: () => void;
+  onOpenPdfExport?: () => void;
   getSlotState: (slot: BinderSlot | null) => SlotRenderState;
   filter: BinderFilter;
   onSwapSlots: (fromIndex: number, toIndex: number) => void;
@@ -95,6 +103,7 @@ export const BinderGrid: React.FC<BinderGridProps> = ({
   onPageChange,
   onAddPage,
   onOpenFullPage,
+  onOpenPdfExport,
   getSlotState,
   filter,
   onSwapSlots,
@@ -348,18 +357,28 @@ export const BinderGrid: React.FC<BinderGridProps> = ({
             <span className="sm:hidden">Página</span>
           </button>
 
+          {onOpenPdfExport && (
+            <button
+              type="button"
+              onClick={onOpenPdfExport}
+              className="inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-2 text-xs font-medium rounded-lg bg-white hover:bg-slate-100 dark:bg-white/[0.04] dark:hover:bg-white/[0.09] text-slate-700 dark:text-slate-200 border border-slate-300 dark:border-white/10 transition-colors whitespace-nowrap shrink-0 cursor-pointer shadow-xs dark:shadow-none"
+              title="Exportar a pasta para arquivo PDF"
+            >
+              <FileDown className="w-3.5 h-3.5 text-amber-500 dark:text-amber-400" />
+              <span className="hidden sm:inline">Exportar PDF</span>
+              <span className="sm:hidden">PDF</span>
+            </button>
+          )}
+
           {onOpenFullPage && (
             <button
               type="button"
-              onClick={() => {
-                onToggleCover(false);
-                onOpenFullPage();
-              }}
+              onClick={onOpenFullPage}
               className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold rounded-lg bg-amber-400/20 hover:bg-amber-400 text-amber-800 dark:text-amber-300 hover:text-slate-950 border border-amber-500/40 dark:border-amber-400/35 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
-              title="Visualizar a pasta completa ajustada à tela"
+              title="Abrir modo apresentação em slides da pasta"
             >
-              <Maximize2 className="w-3.5 h-3.5" />
-              <span>Página Completa</span>
+              <Presentation className="w-3.5 h-3.5" />
+              <span>Apresentação</span>
             </button>
           )}
         </div>

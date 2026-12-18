@@ -200,6 +200,74 @@ export function resolveCardBorder(
   return customization?.borderTheme ?? 'default';
 }
 
+export interface CardConditionInfo {
+  id: import('../types/binder').CardCondition;
+  shortLabel: string;
+  label: string;
+  description: string;
+}
+
+export const CARD_CONDITIONS: CardConditionInfo[] = [
+  {
+    id: 'M',
+    shortLabel: 'M',
+    label: 'M (Mint)',
+    description: 'Mint — Perfeita, sem marcas',
+  },
+  {
+    id: 'NM',
+    shortLabel: 'NM',
+    label: 'NM (Near Mint)',
+    description: 'Near Mint — Quase perfeita (base de avaliação)',
+  },
+  {
+    id: 'SP',
+    shortLabel: 'SP / LP',
+    label: 'SP / LP (Slightly / Lightly Played)',
+    description: 'Slightly / Lightly Played — Leve desgaste',
+  },
+  {
+    id: 'MP',
+    shortLabel: 'MP',
+    label: 'MP (Moderately Played)',
+    description: 'Moderately Played — Desgaste moderado',
+  },
+  {
+    id: 'HP',
+    shortLabel: 'HP',
+    label: 'HP (Heavily Played)',
+    description: 'Heavily Played — Muito jogada',
+  },
+  {
+    id: 'DM',
+    shortLabel: 'DM / D',
+    label: 'DM / D (Damaged)',
+    description: 'Damaged — Danificada',
+  },
+];
+
+export function resolveCardCondition(
+  customization: import('../types/binder').BinderCustomization | undefined,
+  slot?: { cacheKey?: string; rawLine?: string } | null,
+  card?: { id?: string } | null,
+): import('../types/binder').CardCondition | null {
+  const key = getCardBorderKey(slot, card);
+  if (key && customization?.cardConditions?.[key]) {
+    return customization.cardConditions[key];
+  }
+  return null;
+}
+
+export function resolveCustomLigaPrice(
+  customization: import('../types/binder').BinderCustomization | undefined,
+  slot?: { cacheKey?: string; rawLine?: string } | null,
+  card?: { id?: string } | null,
+): number | null {
+  const key = getCardBorderKey(slot, card);
+  const val = key ? customization?.customLigaPrices?.[key] : undefined;
+  return typeof val === 'number' && Number.isFinite(val) && val >= 0 ? val : null;
+}
+
 export function loadBinderCustomizations(): BinderCustomizationMap {
   try {
     const raw = localStorage.getItem(CUSTOMIZATIONS_STORAGE_KEY);

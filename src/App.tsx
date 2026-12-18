@@ -1,5 +1,6 @@
 import React from 'react';
 import {
+  BarChart3,
   Cloud,
   FolderPlus,
   Layers,
@@ -18,6 +19,7 @@ import type {
   BinderRecord,
   BinderSlot,
   CardBorderTheme,
+  CardCondition,
   CardLanguage,
   PokemonCardData,
   ThemeMode,
@@ -41,6 +43,8 @@ import {
   loadBindersState,
   loadTrayState,
   resolveCardBorder,
+  resolveCardCondition,
+  resolveCustomLigaPrice,
   saveBinderCustomizations,
   saveBindersState,
   saveTrayState,
@@ -62,6 +66,7 @@ import { CardTrayBar } from './components/CardTrayBar';
 import { FullPageBinderView } from './components/FullPageBinderView';
 import { MissingLinksModal } from './components/MissingLinksModal';
 import { PdfExportModal } from './components/PdfExportModal';
+import { BinderStatsModal } from './components/BinderStatsModal';
 import { AuthModal, type CloudSyncStatus } from './components/AuthModal';
 import { LoginScreen } from './components/LoginScreen';
 import { useIsSpreadCapable, getBinderSpread } from './hooks/useSpreadLayout';
@@ -170,6 +175,7 @@ export default function App() {
   );
   const [isFullPageOpen, setIsFullPageOpen] = React.useState(false);
   const [isPdfExportOpen, setIsPdfExportOpen] = React.useState(false);
+  const [isStatsOpen, setIsStatsOpen] = React.useState(false);
   const [isMissingLinksOpen, setIsMissingLinksOpen] = React.useState(false);
   const [isAuthModalOpen, setIsAuthModalOpen] = React.useState(false);
   const [theme, setTheme] = React.useState<ThemeMode>(getInitialTheme);
@@ -287,6 +293,84 @@ export default function App() {
       handleSetIndividualCardBorder(next === activeBorderTheme ? null : next, slot, card);
     },
     [activeCustomization, activeBorderTheme, handleSetIndividualCardBorder],
+  );
+
+  const getCardConditionForActive = React.useCallback(
+    (slot: BinderSlot | null, card: PokemonCardData | null): CardCondition | null =>
+      resolveCardCondition(activeCustomization, slot, card),
+    [activeCustomization],
+  );
+
+  const handleSetIndividualCardCondition = React.useCallback(
+    (condition: CardCondition | null, slot: BinderSlot | null, card: PokemonCardData | null) => {
+      const key = getCardBorderKey(slot, card);
+      if (!key) return;
+      setCustomizations((prev) => {
+        const currentBinder = prev[activeBinder.id] ?? {};
+        const nextConditions = { ...(currentBinder.cardConditions ?? {}) };
+        if (condition === null) {
+          delete nextConditions[key];
+        } else {
+          nextConditions[key] = condition;
+        }
+        return {
+          ...prev,
+          [activeBinder.id]: {
+            ...currentBinder,
+            cardConditions: nextConditions,
+          },
+        };
+      });
+    },
+    [activeBinder.id],
+  );
+
+  const handleBatchSetUngradedAsNm = React.useCallback(
+    (items: Array<{ slot: BinderSlot; card: PokemonCardData | null }>) => {
+      if (items.length === 0) return;
+      setCustomizations((prev) => {
+        const currentBinder = prev[activeBinder.id] ?? {};
+        const nextConditions = { ...(currentBinder.cardConditions ?? {}) };
+        for (const item of items) {
+          const key = getCardBorderKey(item.slot, item.card);
+          if (key && !nextConditions[key]) {
+            nextConditions[key] = 'NM';
+          }
+        }
+        return {
+          ...prev,
+          [activeBinder.id]: {
+            ...currentBinder,
+            cardConditions: nextConditions,
+          },
+        };
+      });
+    },
+    [activeBinder.id],
+  );
+
+  const handleSetCustomLigaPrice = React.useCallback(
+    (priceBrl: number | null, slot: BinderSlot | null, card: PokemonCardData | null) => {
+      const key = getCardBorderKey(slot, card);
+      if (!key) return;
+      setCustomizations((prev) => {
+        const currentBinder = prev[activeBinder.id] ?? {};
+        const nextPrices = { ...(currentBinder.customLigaPrices ?? {}) };
+        if (priceBrl === null) {
+          delete nextPrices[key];
+        } else {
+          nextPrices[key] = priceBrl;
+        }
+        return {
+          ...prev,
+          [activeBinder.id]: {
+            ...currentBinder,
+            customLigaPrices: nextPrices,
+          },
+        };
+      });
+    },
+    [activeBinder.id],
   );
 
   // Auth Readiness Gate
@@ -1698,6 +1782,16 @@ export default function App() {
                   {completionPct}%
                 </span>
 
+                <button
+                  type="button"
+                  onClick={() => setIsStatsOpen(true)}
+                  className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-slate-200/80 hover:bg-amber-400 dark:bg-white/[0.08] dark:hover:bg-amber-400 text-slate-800 dark:text-slate-100 hover:text-slate-950 border border-slate-300 dark:border-white/10 text-[11px] font-semibold transition-colors whitespace-nowrap cursor-pointer"
+                  title="Abrir painel de estatísticas de raridades, tipos, qualidades e média NM"
+                >
+                  <BarChart3 className="w-3 h-3 shrink-0" />
+                  <span>Estatísticas</span>
+                </button>
+
                 {missingCards > 0 && (
                   <button
                     type="button"
@@ -1817,6 +1911,7 @@ export default function App() {
             gridSize={gridSize}
             cardBorder={activeBorderTheme}
             getCardBorder={getCardBorderForActive}
+            getCardCondition={getCardConditionForActive}
             onCycleCardBorder={handleCycleIndividualCardBorder}
             coverImage={activeCustomization.coverImage}
             isCoverOpen={isCoverOpen}
@@ -1886,7 +1981,17 @@ export default function App() {
               ] ?? null)
             : null
         }
+        cardCondition={
+          inspected ? getCardConditionForActive(inspectedSlot, inspected.card) : null
+        }
+        customLigaPrice={
+          inspected
+            ? resolveCustomLigaPrice(activeCustomization, inspectedSlot, inspected.card)
+            : null
+        }
         onChangeCardBorder={handleSetIndividualCardBorder}
+        onChangeCardCondition={handleSetIndividualCardCondition}
+        onChangeCustomLigaPrice={handleSetCustomLigaPrice}
         onClose={() => setInspected(null)}
         onToggleMissing={handleToggleMissing}
         onMoveToTray={handleMoveToTray}
@@ -1914,6 +2019,25 @@ export default function App() {
         onClose={() => setIsMissingLinksOpen(false)}
         binderName={activeBinder.name}
         missingSlots={missingSlotsList}
+      />
+
+      {/* Detailed Binder Analytics & NM Valuation Modal */}
+      <BinderStatsModal
+        isOpen={isStatsOpen}
+        onClose={() => setIsStatsOpen(false)}
+        binderName={activeBinder.name}
+        slots={slots}
+        customization={activeCustomization}
+        getSlotCard={(slot) =>
+          getSlotState(slot).card ??
+          (slot?.cacheKey ? getCachedCard(slot.cacheKey, language)?.card ?? null : null)
+        }
+        onSetCardCondition={handleSetIndividualCardCondition}
+        onBatchSetUngradedAsNm={handleBatchSetUngradedAsNm}
+        onSetCustomLigaPrice={handleSetCustomLigaPrice}
+        onInspectCard={(card, slot, globalIndex) =>
+          setInspected({ card, slot, globalIndex })
+        }
       />
 
       {/* Binder PDF Exporter Modal */}

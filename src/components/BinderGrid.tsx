@@ -12,6 +12,7 @@ import type {
   BinderGridSize,
   BinderSlot,
   CardBorderTheme,
+  CardCondition,
   PokemonCardData,
 } from '../types/binder';
 import { BINDER_GRID_CONFIGS } from '../utils/binderStorage';
@@ -33,6 +34,7 @@ interface BinderGridProps {
   gridSize: BinderGridSize;
   cardBorder?: CardBorderTheme;
   getCardBorder?: (slot: BinderSlot | null, card: PokemonCardData | null) => CardBorderTheme;
+  getCardCondition?: (slot: BinderSlot | null, card: PokemonCardData | null) => CardCondition | null;
   onCycleCardBorder?: (slot: BinderSlot, card: PokemonCardData) => void;
   coverImage?: string;
   isCoverOpen: boolean;
@@ -93,6 +95,7 @@ export const BinderGrid: React.FC<BinderGridProps> = ({
   gridSize,
   cardBorder = 'default',
   getCardBorder,
+  getCardCondition,
   onCycleCardBorder,
   coverImage,
   isCoverOpen,
@@ -234,6 +237,9 @@ export const BinderGrid: React.FC<BinderGridProps> = ({
         const resolvedBorder = getCardBorder
           ? getCardBorder(slot, slotState.card)
           : cardBorder;
+        const resolvedCondition = getCardCondition
+          ? getCardCondition(slot, slotState.card)
+          : null;
         return (
           <BinderSlotCard
             key={slot ? `${slot.uid}-${globalIndex}` : `empty-pocket-${globalIndex}`}
@@ -244,6 +250,7 @@ export const BinderGrid: React.FC<BinderGridProps> = ({
             slotState={slotState}
             filter={filter}
             cardBorder={resolvedBorder}
+            cardCondition={resolvedCondition}
             isDragging={draggedIndex === globalIndex}
             isDragOver={dragOverIndex === globalIndex && draggedIndex !== globalIndex}
             onDragStart={handleDragStart}

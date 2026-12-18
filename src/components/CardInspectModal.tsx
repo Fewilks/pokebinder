@@ -9,9 +9,16 @@ import {
   Trash2,
   X,
 } from 'lucide-react';
-import type { BinderSlot, CardBorderTheme, PokemonCardData } from '../types/binder';
+import type {
+  BinderSlot,
+  CardBorderTheme,
+  CardCondition,
+  PokemonCardData,
+} from '../types/binder';
+import { CARD_CONDITIONS } from '../utils/binderStorage';
 import { getMissingCardMarketplaceLinks } from '../utils/marketplaceLinks';
 import { getRarityShineTier } from '../services/rarityUtils';
+import { formatBrlCurrency } from '../services/cardPricing';
 
 interface CardInspectModalProps {
   card: PokemonCardData | null;
@@ -20,8 +27,20 @@ interface CardInspectModalProps {
   totalPages?: number;
   cardBorder?: CardBorderTheme;
   cardBorderOverride?: CardBorderTheme | null;
+  cardCondition?: CardCondition | null;
+  customLigaPrice?: number | null;
   onChangeCardBorder?: (
     border: CardBorderTheme | null,
+    slot: BinderSlot | null,
+    card: PokemonCardData,
+  ) => void;
+  onChangeCardCondition?: (
+    condition: CardCondition | null,
+    slot: BinderSlot | null,
+    card: PokemonCardData,
+  ) => void;
+  onChangeCustomLigaPrice?: (
+    priceBrl: number | null,
     slot: BinderSlot | null,
     card: PokemonCardData,
   ) => void;
@@ -40,7 +59,11 @@ export const CardInspectModal: React.FC<CardInspectModalProps> = ({
   totalPages = 1,
   cardBorder = 'default',
   cardBorderOverride = null,
+  cardCondition = null,
+  customLigaPrice = null,
   onChangeCardBorder,
+  onChangeCardCondition,
+  onChangeCustomLigaPrice,
   onClose,
   onToggleMissing,
   onMoveToTray,
@@ -50,6 +73,7 @@ export const CardInspectModal: React.FC<CardInspectModalProps> = ({
 }) => {
   const [imgIdx, setImgIdx] = React.useState(0);
   const [targetPage, setTargetPage] = React.useState(0);
+  const [ligaInput, setLigaInput] = React.useState('');
 
   const imageCandidates = React.useMemo(() => {
     if (!card) return [];
@@ -69,7 +93,12 @@ export const CardInspectModal: React.FC<CardInspectModalProps> = ({
 
   React.useEffect(() => {
     setImgIdx(0);
-  }, [card?.id]);
+    setLigaInput(
+      customLigaPrice !== null && customLigaPrice !== undefined
+        ? customLigaPrice.toFixed(2).replace('.', ',')
+        : '',
+    );
+  }, [card?.id, customLigaPrice]);
 
   React.useEffect(() => {
     if (!card) return;
@@ -292,23 +321,132 @@ export const CardInspectModal: React.FC<CardInspectModalProps> = ({
               </div>
             )}
 
-            {/* Missing Card Marketplace Link (LigaPokémon) */}
-            {isInBinderSlot && slot?.isMissing && (
-              <div className="mt-4 pt-3 border-t border-slate-200 dark:border-white/10 space-y-2">
-                <p className="text-[11px] font-semibold text-slate-600 dark:text-slate-300">
-                  Procurar carta faltando:
-                </p>
-                <a
-                  href={marketplaceLinks.ligaPokemonUrl}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="w-full inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg bg-amber-400 hover:bg-amber-300 text-slate-950 text-xs font-semibold transition-colors whitespace-nowrap"
-                >
-                  <span>Ver carta na LigaPokémon</span>
-                  <ExternalLink className="w-3 h-3 shrink-0" />
-                </a>
+            {/* Individual Card Quality & Value (cards already in binder) */}
+            {isInBinderSlot && (onChangeCardCondition || onChangeCustomLigaPrice) && (
+              <div className="mt-4 pt-3 border-t border-slate-200 dark:border-white/10 space-y-2.5">
+                {onChangeCardCondition && (
+                  <div className="space-y-1.5">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-[11px] font-semibold text-slate-600 dark:text-slate-300">
+                        Qualidade da carta na pasta
+                      </span>
+                      {cardCondition && (
+                        <button
+                          type="button"
+                          onClick={() => onChangeCardCondition(null, slot, card)}
+                          className="text-[10px] font-mono text-slate-500 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white underline cursor-pointer"
+                        >
+                          Limpar
+                        </button>
+                      )}
+                    </div>
+                    <div className="grid grid-cols-3 gap-1.5">
+                      {CARD_CONDITIONS.map((cond) => {
+                        const isSelected = cardCondition === cond.id;
+                        return (
+                          <button
+                            key={cond.id}
+                            type="button"
+                            title={cond.description}
+                            onClick={() =>
+                              onChangeCardCondition(isSelected ? null : cond.id, slot, card)
+                            }
+                            className={`px-2 py-1.5 rounded-lg border text-[11px] font-medium transition-colors cursor-pointer whitespace-nowrap truncate ${
+                              isSelected
+                                ? cond.id === 'NM'
+                                  ? 'bg-emerald-500/15 border-emerald-500 dark:border-emerald-400 text-emerald-800 dark:text-emerald-200 font-semibold'
+                                  : 'bg-amber-400/20 border-amber-500 dark:border-amber-400 text-slate-900 dark:text-white font-semibold'
+                                : 'bg-slate-50 dark:bg-[#0B0D12] border-slate-200 dark:border-white/10 text-slate-600 dark:text-slate-300 hover:border-slate-400 dark:hover:border-white/25'
+                            }`}
+                          >
+                            {cond.shortLabel}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+                )}
+
+                {onChangeCustomLigaPrice && (
+                  <div className="space-y-1.5 pt-1">
+                    <div className="flex items-center justify-between gap-2 text-xs">
+                      <span className="text-[11px] font-semibold text-slate-600 dark:text-slate-300">
+                        Valor da carta{cardCondition ? ` (${cardCondition === 'SP' ? 'SP/LP' : cardCondition === 'DM' ? 'DM/D' : cardCondition})` : ''}
+                      </span>
+                      <span className="font-mono tabular-nums font-semibold text-slate-900 dark:text-white">
+                        {customLigaPrice !== null ? formatBrlCurrency(customLigaPrice) : 'Não informado'}
+                      </span>
+                    </div>
+                    <div className="flex items-center gap-1.5">
+                      <input
+                        type="text"
+                        inputMode="decimal"
+                        value={ligaInput}
+                        onChange={(e) => setLigaInput(e.target.value)}
+                        onKeyDown={(e) => {
+                          if (e.key === 'Enter') {
+                            const clean = ligaInput
+                              .trim()
+                              .replace(/R\$\s*/i, '')
+                              .replace(/\s+/g, '');
+                            if (!clean) {
+                              onChangeCustomLigaPrice(null, slot, card);
+                              return;
+                            }
+                            const normalized = clean.includes(',')
+                              ? clean.replace(/\./g, '').replace(',', '.')
+                              : clean;
+                            const num = Number.parseFloat(normalized);
+                            if (Number.isFinite(num) && num >= 0) {
+                              onChangeCustomLigaPrice(Math.round(num * 100) / 100, slot, card);
+                            }
+                          }
+                        }}
+                        placeholder="Valor em R$ (ex: 30,00)"
+                        aria-label="Valor da carta em R$"
+                        className="flex-1 min-w-0 px-2.5 py-1.5 rounded-lg bg-slate-50 dark:bg-[#0B0D12] border border-slate-300 dark:border-white/12 text-xs font-mono text-slate-900 dark:text-slate-100 placeholder:text-slate-400 focus:border-amber-400 focus:outline-none"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const clean = ligaInput
+                            .trim()
+                            .replace(/R\$\s*/i, '')
+                            .replace(/\s+/g, '');
+                          if (!clean) {
+                            onChangeCustomLigaPrice(null, slot, card);
+                            return;
+                          }
+                          const normalized = clean.includes(',')
+                            ? clean.replace(/\./g, '').replace(',', '.')
+                            : clean;
+                          const num = Number.parseFloat(normalized);
+                          if (Number.isFinite(num) && num >= 0) {
+                            onChangeCustomLigaPrice(Math.round(num * 100) / 100, slot, card);
+                          }
+                        }}
+                        className="px-2.5 py-1.5 rounded-lg bg-slate-200 hover:bg-slate-300 dark:bg-white/[0.08] dark:hover:bg-white/[0.15] text-xs font-semibold text-slate-800 dark:text-white transition-colors whitespace-nowrap cursor-pointer"
+                      >
+                        Salvar R$
+                      </button>
+                    </div>
+                  </div>
+                )}
               </div>
             )}
+
+            {/* Direct LigaPokémon Card Page Link */}
+            <div className="mt-4 pt-3 border-t border-slate-200 dark:border-white/10">
+              <a
+                href={marketplaceLinks.ligaPokemonUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="w-full inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg bg-amber-400 hover:bg-amber-300 text-slate-950 text-xs font-semibold transition-colors whitespace-nowrap"
+              >
+                <span>Ver carta na LigaPokémon</span>
+                <ExternalLink className="w-3 h-3 shrink-0" />
+              </a>
+            </div>
           </div>
 
           {isInBinderSlot && slot && globalIndex !== null ? (

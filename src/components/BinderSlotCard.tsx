@@ -14,6 +14,7 @@ import type {
   BinderFilter,
   BinderSlot,
   CardBorderTheme,
+  CardCondition,
   CardFetchStatus,
   PokemonCardData,
 } from '../types/binder';
@@ -32,6 +33,7 @@ interface BinderSlotCardProps {
   slotState: SlotRenderState;
   filter: BinderFilter;
   cardBorder?: CardBorderTheme;
+  cardCondition?: CardCondition | null;
   isDragging: boolean;
   isDragOver: boolean;
   onDragStart: (globalIndex: number, e: React.DragEvent<HTMLDivElement>) => void;
@@ -55,6 +57,7 @@ export const BinderSlotCard: React.FC<BinderSlotCardProps> = ({
   slotState,
   filter,
   cardBorder = 'default',
+  cardCondition = null,
   isDragging,
   isDragOver,
   onDragStart,
@@ -121,7 +124,7 @@ export const BinderSlotCard: React.FC<BinderSlotCardProps> = ({
       aria-label={
         isEmpty
           ? `Bolso vazio ${globalIndex + 1}`
-          : `${slotState.card?.name ?? slotLabel}${isMissing ? ' (Faltante)' : ''}`
+          : `${slotState.card?.name ?? slotLabel}${cardCondition ? ` (${cardCondition})` : ''}${isMissing ? ' (Faltante)' : ''}`
       }
       className={`group relative aspect-[2.5/3.5] w-full rounded-xl transition-all duration-150 select-none ${
         isDragging ? 'opacity-35 scale-[0.96]' : 'opacity-100'
@@ -234,9 +237,16 @@ export const BinderSlotCard: React.FC<BinderSlotCardProps> = ({
                 )}
               </div>
 
-            {/* Top-Left Drag Handle Hint (hover only) */}
-            <div className="pointer-events-none absolute top-2 left-2 z-20 opacity-0 group-hover:opacity-100 transition-opacity bg-black/75 backdrop-blur-sm rounded p-1 border border-white/15">
-              <GripVertical className="w-3.5 h-3.5 text-slate-200" />
+            {/* Top-Left Drag Handle Hint + Condition (hover only) */}
+            <div className="pointer-events-none absolute top-2 left-2 z-20 opacity-0 group-hover:opacity-100 transition-opacity flex items-center gap-1">
+              <div className="bg-black/75 backdrop-blur-sm rounded p-1 border border-white/15">
+                <GripVertical className="w-3.5 h-3.5 text-slate-200" />
+              </div>
+              {cardCondition && (
+                <span className="px-1.5 py-0.5 rounded bg-black/80 backdrop-blur-sm border border-white/15 font-mono text-[10px] font-bold text-amber-300">
+                  {cardCondition === 'SP' ? 'SP/LP' : cardCondition === 'DM' ? 'DM/D' : cardCondition}
+                </span>
+              )}
             </div>
 
             {/* Top-Right Quick Actions (hover/focus only) */}

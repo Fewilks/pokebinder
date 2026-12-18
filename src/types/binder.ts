@@ -85,10 +85,14 @@ export type ThemeMode = 'dark' | 'light';
 
 export type CardBorderTheme = 'default' | 'yellow' | 'gray';
 
+export type CardCondition = 'M' | 'NM' | 'SP' | 'MP' | 'HP' | 'DM';
+
 export interface BinderCustomization {
   coverImage?: string;
   borderTheme?: CardBorderTheme;
   cardBorders?: Record<string, CardBorderTheme>;
+  cardConditions?: Record<string, CardCondition>;
+  customLigaPrices?: Record<string, number>;
 }
 
 export type CardCategory = '' | 'Pokemon' | 'Trainer' | 'Energy';

@@ -26,6 +26,7 @@ interface FullPageBinderViewProps {
   totalPages: number;
   filter: BinderFilter;
   cardBorder?: CardBorderTheme;
+  getCardBorder?: (slot: BinderSlot | null, card: PokemonCardData | null) => CardBorderTheme;
   onFilterChange: (filter: BinderFilter) => void;
   onPageChange: (page: number) => void;
   onClose: () => void;
@@ -162,6 +163,7 @@ export const FullPageBinderView: React.FC<FullPageBinderViewProps> = ({
   totalPages,
   filter,
   cardBorder = 'default',
+  getCardBorder,
   onFilterChange,
   onPageChange,
   onClose,
@@ -321,17 +323,22 @@ export const FullPageBinderView: React.FC<FullPageBinderViewProps> = ({
                   gridTemplateColumns: `repeat(${cfg.cols}, minmax(0, 1fr))`,
                 }}
               >
-                {leftPockets.map(({ globalIndex, slot }) => (
-                  <FullPageCardTile
-                    key={slot ? `${slot.uid}-${globalIndex}` : `fp-empty-${globalIndex}`}
-                    slot={slot}
-                    globalIndex={globalIndex}
-                    slotState={getSlotState(slot)}
-                    filter={filter}
-                    cardBorder={cardBorder}
-                    onInspectCard={onInspectCard}
-                  />
-                ))}
+                {leftPockets.map(({ globalIndex, slot }) => {
+                  const slotState = getSlotState(slot);
+                  return (
+                    <FullPageCardTile
+                      key={slot ? `${slot.uid}-${globalIndex}` : `fp-empty-${globalIndex}`}
+                      slot={slot}
+                      globalIndex={globalIndex}
+                      slotState={slotState}
+                      filter={filter}
+                      cardBorder={
+                        getCardBorder ? getCardBorder(slot, slotState.card) : cardBorder
+                      }
+                      onInspectCard={onInspectCard}
+                    />
+                  );
+                })}
               </div>
 
               {/* Center Binder Spine */}
@@ -355,17 +362,22 @@ export const FullPageBinderView: React.FC<FullPageBinderViewProps> = ({
                     gridTemplateColumns: `repeat(${cfg.cols}, minmax(0, 1fr))`,
                   }}
                 >
-                  {rightPockets.map(({ globalIndex, slot }) => (
-                    <FullPageCardTile
-                      key={slot ? `${slot.uid}-${globalIndex}` : `fp-empty-${globalIndex}`}
-                      slot={slot}
-                      globalIndex={globalIndex}
-                      slotState={getSlotState(slot)}
-                      filter={filter}
-                      cardBorder={cardBorder}
-                      onInspectCard={onInspectCard}
-                    />
-                  ))}
+                  {rightPockets.map(({ globalIndex, slot }) => {
+                    const slotState = getSlotState(slot);
+                    return (
+                      <FullPageCardTile
+                        key={slot ? `${slot.uid}-${globalIndex}` : `fp-empty-${globalIndex}`}
+                        slot={slot}
+                        globalIndex={globalIndex}
+                        slotState={slotState}
+                        filter={filter}
+                        cardBorder={
+                          getCardBorder ? getCardBorder(slot, slotState.card) : cardBorder
+                        }
+                        onInspectCard={onInspectCard}
+                      />
+                    );
+                  })}
                 </div>
               ) : (
                 <div className="flex-1 min-w-0 rounded-xl border border-dashed border-slate-300/80 dark:border-white/10 bg-white/40 dark:bg-white/[0.015] flex items-center justify-center p-2 text-center">
@@ -382,17 +394,22 @@ export const FullPageBinderView: React.FC<FullPageBinderViewProps> = ({
                 gridTemplateColumns: `repeat(${cfg.cols}, minmax(0, 1fr))`,
               }}
             >
-              {leftPockets.map(({ globalIndex, slot }) => (
-                <FullPageCardTile
-                  key={slot ? `${slot.uid}-${globalIndex}` : `fp-empty-${globalIndex}`}
-                  slot={slot}
-                  globalIndex={globalIndex}
-                  slotState={getSlotState(slot)}
-                  filter={filter}
-                  cardBorder={cardBorder}
-                  onInspectCard={onInspectCard}
-                />
-              ))}
+              {leftPockets.map(({ globalIndex, slot }) => {
+                const slotState = getSlotState(slot);
+                return (
+                  <FullPageCardTile
+                    key={slot ? `${slot.uid}-${globalIndex}` : `fp-empty-${globalIndex}`}
+                    slot={slot}
+                    globalIndex={globalIndex}
+                    slotState={slotState}
+                    filter={filter}
+                    cardBorder={
+                      getCardBorder ? getCardBorder(slot, slotState.card) : cardBorder
+                    }
+                    onInspectCard={onInspectCard}
+                  />
+                );
+              })}
             </div>
           )}
         </div>

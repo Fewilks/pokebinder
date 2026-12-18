@@ -88,6 +88,7 @@ export type CardBorderTheme = 'default' | 'yellow' | 'gray';
 export interface BinderCustomization {
   coverImage?: string;
   borderTheme?: CardBorderTheme;
+  cardBorders?: Record<string, CardBorderTheme>;
 }
 
 export type CardCategory = '' | 'Pokemon' | 'Trainer' | 'Energy';

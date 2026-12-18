@@ -176,7 +176,29 @@ export function saveTrayState(items: TrayCardItem[]): void {
 
 const CUSTOMIZATIONS_STORAGE_KEY = 'pokebinder_customizations_v1';
 
-export type BinderCustomizationMap = Record<string, { coverImage?: string; borderTheme?: 'default' | 'yellow' | 'gray' }>;
+export type BinderCustomizationMap = Record<
+  string,
+  import('../types/binder').BinderCustomization
+>;
+
+export function getCardBorderKey(
+  slot?: { cacheKey?: string; rawLine?: string } | null,
+  card?: { id?: string } | null,
+): string {
+  return slot?.cacheKey || card?.id || slot?.rawLine || '';
+}
+
+export function resolveCardBorder(
+  customization: import('../types/binder').BinderCustomization | undefined,
+  slot?: { cacheKey?: string; rawLine?: string } | null,
+  card?: { id?: string } | null,
+): import('../types/binder').CardBorderTheme {
+  const key = getCardBorderKey(slot, card);
+  if (key && customization?.cardBorders?.[key]) {
+    return customization.cardBorders[key];
+  }
+  return customization?.borderTheme ?? 'default';
+}
 
 export function loadBinderCustomizations(): BinderCustomizationMap {
   try {

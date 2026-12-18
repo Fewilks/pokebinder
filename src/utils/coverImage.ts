@@ -1,3 +1,7 @@
+export const COVER_RECOMMENDED_WIDTH = 600;
+export const COVER_RECOMMENDED_HEIGHT = 800;
+export const COVER_MAX_FILE_SIZE_MB = 15;
+
 /**
  * Resizes and center-crops any dropped/uploaded image to the ideal 3:4
  * collector binder cover aspect ratio (600x800 JPEG, ~50-90 KB) so it fits
@@ -6,6 +10,10 @@
 export async function processBinderCoverFile(file: File): Promise<string> {
   if (!file.type.startsWith('image/')) {
     throw new Error('Selecione ou arraste um arquivo de imagem (PNG, JPG ou WebP).');
+  }
+
+  if (file.size > COVER_MAX_FILE_SIZE_MB * 1024 * 1024) {
+    throw new Error(`A imagem excede ${COVER_MAX_FILE_SIZE_MB} MB. Escolha um arquivo menor.`);
   }
 
   const objectUrl = URL.createObjectURL(file);

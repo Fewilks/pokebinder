@@ -36,9 +36,11 @@ import {
   BINDER_GRID_SIZE_LIST,
   type BinderCustomizationMap,
   createBinderRecord,
+  getCardBorderKey,
   loadBinderCustomizations,
   loadBindersState,
   loadTrayState,
+  resolveCardBorder,
   saveBinderCustomizations,
   saveBindersState,
   saveTrayState,
@@ -243,6 +245,46 @@ export default function App() {
       }));
     },
     [],
+  );
+
+  const getCardBorderForActive = React.useCallback(
+    (slot: BinderSlot | null, card: PokemonCardData | null): CardBorderTheme =>
+      resolveCardBorder(activeCustomization, slot, card),
+    [activeCustomization],
+  );
+
+  const handleSetIndividualCardBorder = React.useCallback(
+    (border: CardBorderTheme | null, slot: BinderSlot | null, card: PokemonCardData | null) => {
+      const key = getCardBorderKey(slot, card);
+      if (!key) return;
+      setCustomizations((prev) => {
+        const currentBinder = prev[activeBinder.id] ?? {};
+        const nextCardBorders = { ...(currentBinder.cardBorders ?? {}) };
+        if (border === null) {
+          delete nextCardBorders[key];
+        } else {
+          nextCardBorders[key] = border;
+        }
+        return {
+          ...prev,
+          [activeBinder.id]: {
+            ...currentBinder,
+            cardBorders: nextCardBorders,
+          },
+        };
+      });
+    },
+    [activeBinder.id],
+  );
+
+  const handleCycleIndividualCardBorder = React.useCallback(
+    (slot: BinderSlot, card: PokemonCardData) => {
+      const order: CardBorderTheme[] = ['default', 'yellow', 'gray'];
+      const current = resolveCardBorder(activeCustomization, slot, card);
+      const next = order[(order.indexOf(current) + 1) % order.length];
+      handleSetIndividualCardBorder(next === activeBorderTheme ? null : next, slot, card);
+    },
+    [activeCustomization, activeBorderTheme, handleSetIndividualCardBorder],
   );
 
   // Auth Readiness Gate
@@ -1772,6 +1814,8 @@ export default function App() {
             slots={slots}
             gridSize={gridSize}
             cardBorder={activeBorderTheme}
+            getCardBorder={getCardBorderForActive}
+            onCycleCardBorder={handleCycleIndividualCardBorder}
             coverImage={activeCustomization.coverImage}
             isCoverOpen={isCoverOpen}
             onToggleCover={setIsCoverOpen}
@@ -1808,6 +1852,7 @@ export default function App() {
         totalPages={totalPages}
         filter={filter}
         cardBorder={activeBorderTheme}
+        getCardBorder={getCardBorderForActive}
         onFilterChange={setFilter}
         onPageChange={setCurrentPage}
         onClose={() => setIsFullPageOpen(false)}
@@ -1823,7 +1868,17 @@ export default function App() {
         slot={inspectedSlot}
         globalIndex={inspected?.globalIndex ?? null}
         totalPages={totalPages}
-        cardBorder={activeBorderTheme}
+        cardBorder={
+          inspected ? getCardBorderForActive(inspectedSlot, inspected.card) : activeBorderTheme
+        }
+        cardBorderOverride={
+          inspected
+            ? (activeCustomization.cardBorders?.[
+                getCardBorderKey(inspectedSlot, inspected.card)
+              ] ?? null)
+            : null
+        }
+        onChangeCardBorder={handleSetIndividualCardBorder}
         onClose={() => setInspected(null)}
         onToggleMissing={handleToggleMissing}
         onMoveToTray={handleMoveToTray}

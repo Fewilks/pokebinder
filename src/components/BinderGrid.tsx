@@ -25,6 +25,8 @@ interface BinderGridProps {
   slots: BinderSlot[];
   gridSize: BinderGridSize;
   cardBorder?: CardBorderTheme;
+  getCardBorder?: (slot: BinderSlot | null, card: PokemonCardData | null) => CardBorderTheme;
+  onCycleCardBorder?: (slot: BinderSlot, card: PokemonCardData) => void;
   coverImage?: string;
   isCoverOpen: boolean;
   onToggleCover: (open: boolean) => void;
@@ -82,6 +84,8 @@ export const BinderGrid: React.FC<BinderGridProps> = ({
   slots,
   gridSize,
   cardBorder = 'default',
+  getCardBorder,
+  onCycleCardBorder,
   coverImage,
   isCoverOpen,
   onToggleCover,
@@ -216,30 +220,37 @@ export const BinderGrid: React.FC<BinderGridProps> = ({
         compactGap ? 'gap-2 sm:gap-2.5 md:gap-3' : 'gap-2.5 sm:gap-4 md:gap-5'
       }`}
     >
-      {pockets.map(({ offset, globalIndex, slot }) => (
-        <BinderSlotCard
-          key={slot ? `${slot.uid}-${globalIndex}` : `empty-pocket-${globalIndex}`}
-          slot={slot}
-          globalIndex={globalIndex}
-          pocketNumberOnPage={offset + 1}
-          slotsPerPage={slotsPerPage}
-          slotState={getSlotState(slot)}
-          filter={filter}
-          cardBorder={cardBorder}
-          isDragging={draggedIndex === globalIndex}
-          isDragOver={dragOverIndex === globalIndex && draggedIndex !== globalIndex}
-          onDragStart={handleDragStart}
-          onDragOver={handleDragOver}
-          onDragLeave={handleDragLeave}
-          onDrop={handleDrop}
-          onDragEnd={handleDragEnd}
-          onToggleMissing={onToggleMissing}
-          onMoveToTray={onMoveToTray}
-          onClearSlot={onClearSlot}
-          onRetryFetch={onRetryFetch}
-          onInspectCard={onInspectCard}
-        />
-      ))}
+      {pockets.map(({ offset, globalIndex, slot }) => {
+        const slotState = getSlotState(slot);
+        const resolvedBorder = getCardBorder
+          ? getCardBorder(slot, slotState.card)
+          : cardBorder;
+        return (
+          <BinderSlotCard
+            key={slot ? `${slot.uid}-${globalIndex}` : `empty-pocket-${globalIndex}`}
+            slot={slot}
+            globalIndex={globalIndex}
+            pocketNumberOnPage={offset + 1}
+            slotsPerPage={slotsPerPage}
+            slotState={slotState}
+            filter={filter}
+            cardBorder={resolvedBorder}
+            isDragging={draggedIndex === globalIndex}
+            isDragOver={dragOverIndex === globalIndex && draggedIndex !== globalIndex}
+            onDragStart={handleDragStart}
+            onDragOver={handleDragOver}
+            onDragLeave={handleDragLeave}
+            onDrop={handleDrop}
+            onDragEnd={handleDragEnd}
+            onToggleMissing={onToggleMissing}
+            onMoveToTray={onMoveToTray}
+            onClearSlot={onClearSlot}
+            onRetryFetch={onRetryFetch}
+            onInspectCard={onInspectCard}
+            onCycleCardBorder={onCycleCardBorder}
+          />
+        );
+      })}
     </div>
   );
 

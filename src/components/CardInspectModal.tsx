@@ -19,6 +19,12 @@ interface CardInspectModalProps {
   globalIndex: number | null;
   totalPages?: number;
   cardBorder?: CardBorderTheme;
+  cardBorderOverride?: CardBorderTheme | null;
+  onChangeCardBorder?: (
+    border: CardBorderTheme | null,
+    slot: BinderSlot | null,
+    card: PokemonCardData,
+  ) => void;
   onClose: () => void;
   onToggleMissing: (index: number) => void;
   onMoveToTray?: (index: number) => void;
@@ -33,6 +39,8 @@ export const CardInspectModal: React.FC<CardInspectModalProps> = ({
   globalIndex,
   totalPages = 1,
   cardBorder = 'default',
+  cardBorderOverride = null,
+  onChangeCardBorder,
   onClose,
   onToggleMissing,
   onMoveToTray,
@@ -214,6 +222,71 @@ export const CardInspectModal: React.FC<CardInspectModalProps> = ({
                 </div>
               )}
             </dl>
+
+            {/* Individual Card Border Selector */}
+            {onChangeCardBorder && (
+              <div className="mt-4 pt-3 border-t border-slate-200 dark:border-white/10 space-y-2">
+                <div className="flex items-center justify-between">
+                  <span className="text-[11px] font-semibold text-slate-600 dark:text-slate-300">
+                    Borda desta carta
+                  </span>
+                  {cardBorderOverride && (
+                    <span className="text-[10px] font-mono text-amber-600 dark:text-amber-400">
+                      Individual ativa
+                    </span>
+                  )}
+                </div>
+                <div className="grid grid-cols-4 gap-1.5">
+                  {[
+                    {
+                      id: null as CardBorderTheme | null,
+                      label: 'Pasta',
+                      title: 'Usar a borda configurada na pasta',
+                      dot: null,
+                    },
+                    {
+                      id: 'default' as CardBorderTheme,
+                      label: 'Original',
+                      title: 'Mostrar borda original da imagem',
+                      dot: 'bg-gradient-to-br from-yellow-400 to-slate-400',
+                    },
+                    {
+                      id: 'yellow' as CardBorderTheme,
+                      label: 'Amarela',
+                      title: 'Borda amarela clássica nesta carta',
+                      dot: 'bg-yellow-400',
+                    },
+                    {
+                      id: 'gray' as CardBorderTheme,
+                      label: 'Cinza',
+                      title: 'Borda cinza/prateada nesta carta',
+                      dot: 'bg-slate-400',
+                    },
+                  ].map((opt) => {
+                    const isSelected =
+                      opt.id === null
+                        ? cardBorderOverride === null
+                        : cardBorderOverride === opt.id;
+                    return (
+                      <button
+                        key={opt.label}
+                        type="button"
+                        title={opt.title}
+                        onClick={() => onChangeCardBorder(opt.id, slot, card)}
+                        className={`px-2 py-1.5 rounded-lg border text-[11px] font-medium flex items-center justify-center gap-1 transition-colors cursor-pointer ${
+                          isSelected
+                            ? 'bg-amber-400/20 border-amber-500 dark:border-amber-400 text-slate-900 dark:text-white font-semibold'
+                            : 'bg-slate-50 dark:bg-[#0B0D12] border-slate-200 dark:border-white/10 text-slate-600 dark:text-slate-300 hover:border-slate-400 dark:hover:border-white/25'
+                        }`}
+                      >
+                        {opt.dot && <span className={`w-2 h-2 rounded-full shrink-0 ${opt.dot}`} />}
+                        <span className="truncate">{opt.label}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
 
             {/* Missing Card Marketplace Links (LigaPokémon & MYP Cards) */}
             {isInBinderSlot && slot?.isMissing && (

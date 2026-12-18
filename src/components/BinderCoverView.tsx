@@ -1,6 +1,11 @@
 import React from 'react';
-import { BookOpen, ImagePlus, Loader2, Trash2, Upload } from 'lucide-react';
-import { processBinderCoverFile } from '../utils/coverImage';
+import { BookOpen, ImagePlus, Info, Loader2, Trash2, Upload } from 'lucide-react';
+import {
+  COVER_MAX_FILE_SIZE_MB,
+  COVER_RECOMMENDED_HEIGHT,
+  COVER_RECOMMENDED_WIDTH,
+  processBinderCoverFile,
+} from '../utils/coverImage';
 
 interface BinderCoverViewProps {
   binderName: string;
@@ -101,8 +106,15 @@ export const BinderCoverView: React.FC<BinderCoverViewProps> = ({
               <p className="text-sm font-semibold text-white">
                 Arraste uma imagem aqui
               </p>
-              <p className="text-xs text-slate-300/80 mt-1 max-w-[230px] leading-relaxed">
-                Ajuste automático na proporção ideal de capa (<span className="font-mono">3:4</span>) para deixar a pasta com a sua cara.
+              <p className="text-xs text-slate-300/85 mt-1 max-w-[245px] leading-relaxed">
+                Tamanho ideal:{' '}
+                <span className="font-mono font-semibold text-amber-300">
+                  {COVER_RECOMMENDED_WIDTH} × {COVER_RECOMMENDED_HEIGHT} px
+                </span>{' '}
+                (proporção <span className="font-mono">3:4</span>).
+              </p>
+              <p className="text-[11px] text-slate-400 mt-1.5 max-w-[245px]">
+                PNG, JPG ou WebP até {COVER_MAX_FILE_SIZE_MB} MB · Recorte automático centralizado.
               </p>
             </div>
           )}
@@ -174,6 +186,21 @@ export const BinderCoverView: React.FC<BinderCoverViewProps> = ({
               )}
             </div>
           )}
+        </div>
+      </div>
+
+      <div className="w-full rounded-xl bg-white/80 dark:bg-white/[0.03] border border-slate-200 dark:border-white/10 px-3.5 py-2.5 flex items-start gap-2.5 text-left">
+        <Info className="w-4 h-4 text-amber-500 dark:text-amber-400 shrink-0 mt-0.5" />
+        <div className="text-[11px] text-slate-600 dark:text-slate-300 leading-relaxed">
+          <span className="font-semibold text-slate-800 dark:text-slate-100">
+            Tamanho recomendado:
+          </span>{' '}
+          <span className="font-mono">
+            {COVER_RECOMMENDED_WIDTH} × {COVER_RECOMMENDED_HEIGHT} px
+          </span>{' '}
+          (ou <span className="font-mono">900 × 1200 px</span>, proporção{' '}
+          <span className="font-mono">3:4</span>). Formatos PNG, JPG ou WebP até{' '}
+          {COVER_MAX_FILE_SIZE_MB} MB com ajuste automático.
         </div>
       </div>
 
@@ -261,7 +288,7 @@ export const BinderCoverDropzone: React.FC<BinderCoverDropzoneProps> = ({
             {coverImage ? 'Capa personalizada (3:4)' : 'Arraste uma capa ou clique aqui'}
           </p>
           <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5 leading-snug">
-            Recorte automático na proporção ideal de pasta fechada.
+            Ideal: <span className="font-mono">{COVER_RECOMMENDED_WIDTH}×{COVER_RECOMMENDED_HEIGHT} px</span> (3:4) · PNG, JPG ou WebP até {COVER_MAX_FILE_SIZE_MB} MB.
           </p>
         </div>
 

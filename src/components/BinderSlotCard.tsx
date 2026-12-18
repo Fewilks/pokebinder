@@ -44,6 +44,7 @@ interface BinderSlotCardProps {
   onClearSlot: (globalIndex: number) => void;
   onRetryFetch: (slot: BinderSlot) => void;
   onInspectCard: (card: PokemonCardData, slot: BinderSlot, globalIndex: number) => void;
+  onCycleCardBorder?: (slot: BinderSlot, card: PokemonCardData) => void;
 }
 
 export const BinderSlotCard: React.FC<BinderSlotCardProps> = ({
@@ -66,6 +67,7 @@ export const BinderSlotCard: React.FC<BinderSlotCardProps> = ({
   onClearSlot,
   onRetryFetch,
   onInspectCard,
+  onCycleCardBorder,
 }) => {
   const [imageAttemptIdx, setImageAttemptIdx] = React.useState(0);
 
@@ -237,6 +239,34 @@ export const BinderSlotCard: React.FC<BinderSlotCardProps> = ({
 
             {/* Top-Right Quick Actions (hover/focus only) */}
             <div className="absolute top-2 right-2 z-30 flex items-center gap-1 opacity-0 group-hover:opacity-100 focus-within:opacity-100 transition-opacity">
+              {onCycleCardBorder && (
+                <button
+                  type="button"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    onCycleCardBorder(slot, slotState.card!);
+                  }}
+                  title={`Borda desta carta: ${
+                    cardBorder === 'yellow'
+                      ? 'Amarela'
+                      : cardBorder === 'gray'
+                      ? 'Cinza'
+                      : 'Original'
+                  } (clique para alternar)`}
+                  aria-label={`Alternar borda de ${slotState.card.name}`}
+                  className="p-1.5 rounded-md bg-black/80 hover:bg-black text-slate-200 border border-white/15 transition-colors cursor-pointer flex items-center justify-center"
+                >
+                  <span
+                    className={`w-3.5 h-3.5 rounded-full border border-white/40 ${
+                      cardBorder === 'yellow'
+                        ? 'bg-yellow-400'
+                        : cardBorder === 'gray'
+                        ? 'bg-slate-400'
+                        : 'bg-gradient-to-br from-yellow-400 to-slate-400'
+                    }`}
+                  />
+                </button>
+              )}
               <button
                 type="button"
                 onClick={(e) => {

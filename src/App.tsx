@@ -1703,7 +1703,7 @@ export default function App() {
                     type="button"
                     onClick={() => setIsMissingLinksOpen(true)}
                     className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-amber-400/20 hover:bg-amber-400 text-amber-800 dark:text-amber-300 hover:text-slate-950 border border-amber-500/35 dark:border-amber-400/30 text-[11px] font-semibold transition-colors whitespace-nowrap cursor-pointer"
-                    title="Abrir links diretos para comprar cartas faltando na LigaPokémon e MYP Cards"
+                    title="Abrir links diretos para procurar cartas faltando na LigaPokémon"
                   >
                     <ShoppingBag className="w-3 h-3 shrink-0" />
                     <span>Links Faltantes ({missingCards})</span>

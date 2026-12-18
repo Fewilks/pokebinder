@@ -56,7 +56,7 @@ export const MissingLinksModal: React.FC<MissingLinksModalProps> = ({
                 Cartas Faltantes — {binderName}
               </h3>
               <p className="text-xs text-slate-500 dark:text-slate-400">
-                {missingSlots.length} {missingSlots.length === 1 ? 'carta faltando' : 'cartas faltando'} · Links diretos para LigaPokémon e MYP Cards
+                {missingSlots.length} {missingSlots.length === 1 ? 'carta faltando' : 'cartas faltando'} · Links diretos para a página específica na LigaPokémon
               </p>
             </div>
           </div>
@@ -84,7 +84,7 @@ export const MissingLinksModal: React.FC<MissingLinksModalProps> = ({
                 slot.cardName ||
                 `${slot.setId?.toUpperCase() ?? ''} #${slot.cardNumber ?? ''}`.trim();
               const subInfo = card
-                ? `${card.set.name} · ${card.set.id} #${card.number}`
+                ? `${card.set.name} · ${card.set.id} #${card.number}${card.set.printedTotal > 0 ? `/${card.set.printedTotal}` : ''}`
                 : slot.rawLine.replace(/\s*\[(?:FALTA|X)\]\s*$/i, '');
 
               return (
@@ -113,16 +113,7 @@ export const MissingLinksModal: React.FC<MissingLinksModalProps> = ({
                       rel="noopener noreferrer"
                       className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-amber-400 hover:bg-amber-300 text-slate-950 text-xs font-semibold transition-colors whitespace-nowrap"
                     >
-                      <span>LigaPokémon</span>
-                      <ExternalLink className="w-3 h-3" />
-                    </a>
-                    <a
-                      href={links.mypCardsUrl}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-slate-200 hover:bg-slate-300 dark:bg-white/[0.08] dark:hover:bg-white/[0.15] text-slate-900 dark:text-white border border-slate-300 dark:border-white/10 text-xs font-semibold transition-colors whitespace-nowrap"
-                    >
-                      <span>MYP Cards</span>
+                      <span>Ver na LigaPokémon</span>
                       <ExternalLink className="w-3 h-3" />
                     </a>
                   </div>

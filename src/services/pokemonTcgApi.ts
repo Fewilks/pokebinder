@@ -38,7 +38,7 @@ import {
 } from './tcgdexRuntime';
 import { formatRarityLabel, pickBestRarity } from './rarityUtils';
 
-const CACHE_STORAGE_KEY = 'pokevault_tcg_card_cache_v9';
+const CACHE_STORAGE_KEY = 'pokevault_tcg_card_cache_v11';
 const CACHE_TTL_MS = 1000 * 60 * 60 * 24 * 14; // 14 days
 
 const memoryCache = new Map<string, CachedCardEntry>();
@@ -58,6 +58,8 @@ function ensureCacheLoaded(): void {
     localStorage.removeItem('pokevault_tcg_card_cache_v6');
     localStorage.removeItem('pokevault_tcg_card_cache_v7');
     localStorage.removeItem('pokevault_tcg_card_cache_v8');
+    localStorage.removeItem('pokevault_tcg_card_cache_v9');
+    localStorage.removeItem('pokevault_tcg_card_cache_v10');
     const raw = localStorage.getItem(CACHE_STORAGE_KEY);
     if (!raw) return;
     const parsed = JSON.parse(raw) as Record<string, CachedCardEntry>;
@@ -104,6 +106,8 @@ export function clearCardCache(): void {
     localStorage.removeItem('pokevault_tcg_card_cache_v6');
     localStorage.removeItem('pokevault_tcg_card_cache_v7');
     localStorage.removeItem('pokevault_tcg_card_cache_v8');
+    localStorage.removeItem('pokevault_tcg_card_cache_v9');
+    localStorage.removeItem('pokevault_tcg_card_cache_v10');
     localStorage.removeItem(CACHE_STORAGE_KEY);
   } catch {
     // ignore
@@ -346,9 +350,31 @@ async function lookupFromGithubSet(
   }
 }
 
-function buildTcgdexSetCandidates(setId: string): string[] {
+function resolveGallerySubsetId(setId: string, cardNumber?: string): string | null {
+  if (!cardNumber) return null;
+  const num = cardNumber.trim().toUpperCase();
+  const base = findSet(setId)?.tcgdexSet || setId.toLowerCase();
+  if (/^TG\d+$/i.test(num)) {
+    if (base === 'swsh9') return 'swsh9tg';
+    if (base === 'swsh10') return 'swsh10tg';
+    if (base === 'swsh11') return 'swsh11tg';
+    if (base === 'swsh12') return 'swsh12tg';
+  }
+  if (/^GG\d+$/i.test(num) && (base === 'swsh12.5' || base === 'swsh12pt5')) {
+    return 'swsh12.5gg';
+  }
+  if (/^SV\d+$/i.test(num)) {
+    if (base === 'swsh4.5' || base === 'swsh45') return 'swsh4.5sv';
+    if (base === 'sm115') return 'sma';
+  }
+  return null;
+}
+
+function buildTcgdexSetCandidates(setId: string, cardNumber?: string): string[] {
   const mapped = findSet(setId);
   const candidates: string[] = [];
+  const gallerySubset = resolveGallerySubsetId(setId, cardNumber);
+  if (gallerySubset) candidates.push(gallerySubset);
   if (mapped?.tcgdexSet) candidates.push(mapped.tcgdexSet);
   const lower = setId.toLowerCase();
   candidates.push(lower);
@@ -402,6 +428,10 @@ async function mapTcgdexCardToPokemonData(
     ghMap?.get(localId.toLowerCase()) ??
     ghMap?.get(stripLeadingZeros(localId).toLowerCase());
 
+  const ghLarge = ghMatch?.images?.large ? wrapPtcgIoProxy(ghMatch.images.large) : null;
+  const ghSmall = ghMatch?.images?.small ? wrapPtcgIoProxy(ghMatch.images.small) : null;
+  const hasVerifiedTcgScan = Boolean(baseImage || mapped?.tcgdexAssetSet || ghLarge);
+
   let large = brief.directLargeImage || (baseImage ? `${baseImage}/high.webp` : '');
   let small = brief.directSmallImage || (baseImage ? `${baseImage}/low.webp` : '');
   const extraFallbacks: string[] = [];
@@ -409,10 +439,14 @@ async function mapTcgdexCardToPokemonData(
   if (baseImage) {
     extraFallbacks.push(`${baseImage}/high.png`);
   }
-  if (tcgpCdn) {
+  // Never mix TCGdex thirdParty.tcgplayer IDs into cards that already have verified TCGdex/pokemon-tcg-data scans
+  // (TCGdex occasionally maps Trainer Gallery cards like swsh9tg TG06/TG07/TG08 to the regular set's TCGplayer productId)
+  if (!hasVerifiedTcgScan && tcgpCdn) {
     extraFallbacks.push(tcgpCdn.large);
     extraFallbacks.push(tcgpCdn.small);
   }
+  if (ghLarge) extraFallbacks.push(ghLarge);
+  if (ghSmall) extraFallbacks.push(ghSmall);
 
   // Fallback for ALL promo, classic, sub-set & energy cards without TCGdex image property
   if (!large) {
@@ -420,15 +454,16 @@ async function mapTcgdexCardToPokemonData(
     const pocketUrl = pocketLimitlessUrl(resolvedSetId, localId);
     const limPref = mapped?.tpci ? limitlessUrl(mapped.tpci, localId, preferLang) : null;
     const limEn = mapped?.tpci ? limitlessUrl(mapped.tpci, localId, 'en') : null;
+    const tcgdexPref = mapped?.tcgdexAssetSet
+      ? tcgdexUrl(mapped.tcgdexSet || resolvedSetId, localId, preferLang)
+      : null;
     const tcgdexEn = tcgdexUrl(mapped?.tcgdexSet || resolvedSetId, localId, 'en');
-    const ghLarge = ghMatch?.images?.large ? wrapPtcgIoProxy(ghMatch.images.large) : null;
-    const ghSmall = ghMatch?.images?.small ? wrapPtcgIoProxy(ghMatch.images.small) : null;
     const ptcgHi = ghLarge || proxiedPtcgIoUrl(mapped?.ptcgIo || resolvedSetId, localId, true);
     const ptcgLo = ghSmall || proxiedPtcgIoUrl(mapped?.ptcgIo || resolvedSetId, localId, false);
 
-    // Order: verified Limitless (PT/EN) -> Pocket -> TCGplayer exact product artwork -> GitHub/pokemontcg.io proxied -> TCGdex EN
-    large = pocketUrl || limPref || limEn || tcgpCdn?.large || ghLarge || tcgdexEn || ptcgHi || '';
-    small = pocketUrl || limPref || limEn || tcgpCdn?.small || ghSmall || tcgdexEn || ptcgLo || large;
+    // Order: verified TCGdex asset scan -> Limitless (PT/EN) -> Pocket -> GitHub/pokemontcg.io proxied -> TCGplayer (last resort only)
+    large = tcgdexPref || pocketUrl || limPref || limEn || ghLarge || tcgdexEn || ptcgHi || tcgpCdn?.large || '';
+    small = tcgdexPref || pocketUrl || limPref || limEn || ghSmall || tcgdexEn || ptcgLo || tcgpCdn?.small || large;
     if (limEn) extraFallbacks.push(limEn);
     if (tcgdexEn) extraFallbacks.push(tcgdexEn);
     if (ptcgHi) extraFallbacks.push(ptcgHi);
@@ -485,7 +520,7 @@ async function lookupFromTcgdexClient(
     preferredLang === 'en' ? ['en', 'pt'] : [preferredLang, 'en'];
 
   if (slot.setId && slot.cardNumber) {
-    const tcgdexSetIds = buildTcgdexSetCandidates(slot.setId);
+    const tcgdexSetIds = buildTcgdexSetCandidates(slot.setId, slot.cardNumber);
     for (const lang of langOrder) {
       for (const tcgdexSetId of tcgdexSetIds) {
         const hit = await findCardByNumberInSet(tcgdexSetId, slot.cardNumber, lang);
@@ -839,8 +874,8 @@ export async function searchCardsCatalog(
     sliced.map(async (brief, index) => {
       const derivedSet = setInfo?.id || extractSetIdFromBrief(brief) || setId;
       const ghMap = derivedSet ? ghMaps.get(derivedSet.toLowerCase()) ?? null : null;
-      // Fetch detail for ALL cards missing native TCGdex image so promo/classic/special sets get exact TCGplayer artwork
-      const needsDetail = !brief.rarity || !brief.image || index < 16;
+      // Fetch detail for cards missing both native TCGdex image and direct verified scan (or missing rarity)
+      const needsDetail = !brief.rarity || (!brief.image && !brief.directLargeImage) || index < 16;
 
       const card = await mapTcgdexCardToPokemonData(
         brief,
@@ -864,6 +899,7 @@ export async function searchCardsCatalog(
         ghMap?.get(stripLeadingZeros(brief.localId).toLowerCase());
       const preferLang: 'pt' | 'en' = lang === 'pt' ? 'pt' : 'en';
       const fallbackUrl =
+        (mapped?.tcgdexAssetSet ? tcgdexUrl(fallbackSet, brief.localId, preferLang) : null) ||
         (ghMatch?.images?.large ? wrapPtcgIoProxy(ghMatch.images.large) : null) ||
         pocketLimitlessUrl(fallbackSet, brief.localId) ||
         (mapped?.tpci ? limitlessUrl(mapped.tpci, brief.localId, preferLang) : null) ||

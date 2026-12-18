@@ -118,7 +118,11 @@ async function getSetsIndex(): Promise<Map<string, RawTcgSetInfo>> {
         if (item?.id) {
           map.set(item.id.toLowerCase(), item);
           if (item.ptcgoCode) {
-            map.set(item.ptcgoCode.toLowerCase(), item);
+            const codeKey = item.ptcgoCode.toLowerCase();
+            // Do not let sub-sets (e.g. swsh9tg, swsh12pt5gg, swsh45sv, sma, cel25c, me55c) overwrite the main set code
+            if (!map.has(codeKey)) {
+              map.set(codeKey, item);
+            }
           }
         }
       }
@@ -136,7 +140,7 @@ async function getSetsIndex(): Promise<Map<string, RawTcgSetInfo>> {
 function buildFallbackImages(
   smallUrl: string,
   largeUrl: string,
-  dexNumbers?: number[],
+  _dexNumbers?: number[],
   extraUrls: string[] = [],
 ): string[] {
   const candidates: string[] = [];
@@ -154,19 +158,18 @@ function buildFallbackImages(
       candidates.push(`/api/tcg/image?url=${encodeURIComponent(extra)}`);
     }
   }
-  if (dexNumbers && dexNumbers.length > 0 && dexNumbers[0] > 0) {
-    const dexUrl = `https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/other/official-artwork/${dexNumbers[0]}.png`;
-    candidates.push(dexUrl);
-    candidates.push(`/api/tcg/image?url=${encodeURIComponent(dexUrl)}`);
-  }
 
   return Array.from(new Set(candidates));
 }
 
 async function getSetCardsFromGithub(setIdInput: string): Promise<NormalizedCard[]> {
   const setsIndex = await getSetsIndex();
-  const matchedSet = setsIndex.get(setIdInput.toLowerCase());
-  const canonicalSetId = matchedSet ? matchedSet.id : setIdInput.toLowerCase();
+  const rawLower = setIdInput.toLowerCase();
+  const matchedSet =
+    setsIndex.get(rawLower) ??
+    setsIndex.get(rawLower.replace(/\.(\d+)/g, 'pt$1')) ??
+    setsIndex.get(rawLower.replace(/\.(\d+)/g, '$1'));
+  const canonicalSetId = matchedSet ? matchedSet.id : rawLower;
 
   const cached = setCardsCache.get(canonicalSetId);
   if (cached && Date.now() - cached.fetchedAt < SET_CACHE_TTL_MS) {
@@ -491,19 +494,44 @@ async function resolveCardLookup(
   let resolved: NormalizedCard | null = null;
 
   if (setId && number) {
-    // 1. Fast & reliable GitHub pokemon-tcg-data set cache
-    try {
-      const setCards = await getSetCardsFromGithub(setId);
-      if (setCards.length > 0) {
-        const targetLower = number.toLowerCase();
-        const targetStripped = targetLower.replace(/^0+(?=\d)/, '');
-        resolved =
-          setCards.find((c) => c.number.toLowerCase() === targetLower) ??
-          setCards.find((c) => c.number.toLowerCase() === targetStripped) ??
-          null;
+    // Route parent set + TG/GG/SV collector number directly to the corresponding sub-set
+    const lowerSet = setId.toLowerCase();
+    const upperNum = number.toUpperCase();
+    const subSetCandidates = [setId];
+    if (/^TG\d+$/.test(upperNum)) {
+      if (lowerSet === 'brs' || lowerSet === 'swsh9') subSetCandidates.unshift('swsh9tg');
+      if (lowerSet === 'asr' || lowerSet === 'swsh10') subSetCandidates.unshift('swsh10tg');
+      if (lowerSet === 'lor' || lowerSet === 'swsh11') subSetCandidates.unshift('swsh11tg');
+      if (lowerSet === 'sit' || lowerSet === 'swsh12') subSetCandidates.unshift('swsh12tg');
+    } else if (/^GG\d+$/.test(upperNum)) {
+      if (lowerSet === 'crz' || lowerSet === 'swsh12.5' || lowerSet === 'swsh12pt5') {
+        subSetCandidates.unshift('swsh12pt5gg');
       }
-    } catch {
-      // fall through
+    } else if (/^SV\d+$/.test(upperNum)) {
+      if (lowerSet === 'shf' || lowerSet === 'swsh4.5' || lowerSet === 'swsh45') {
+        subSetCandidates.unshift('swsh45sv');
+      }
+      if (lowerSet === 'hif' || lowerSet === 'sm115') {
+        subSetCandidates.unshift('sma');
+      }
+    }
+
+    // 1. Fast & reliable GitHub pokemon-tcg-data set cache
+    for (const candidateSetId of subSetCandidates) {
+      if (resolved) break;
+      try {
+        const setCards = await getSetCardsFromGithub(candidateSetId);
+        if (setCards.length > 0) {
+          const targetLower = number.toLowerCase();
+          const targetStripped = targetLower.replace(/^0+(?=\d)/, '');
+          resolved =
+            setCards.find((c) => c.number.toLowerCase() === targetLower) ??
+            setCards.find((c) => c.number.toLowerCase() === targetStripped) ??
+            null;
+        }
+      } catch {
+        // fall through
+      }
     }
 
     // 2. TCGdex API fallback
@@ -514,7 +542,7 @@ async function resolveCardLookup(
     // 3. Official api.pokemontcg.io fallback
     if (!resolved) {
       const stripped = number.replace(/^0+(?=\d)/, '');
-      resolved = await lookupFromPokemonTcgApi(`set.id:${setId.toLowerCase()} number:${stripped}`);
+      resolved = await lookupFromPokemonTcgApi(`set.id:${subSetCandidates[0].toLowerCase()} number:${stripped}`);
     }
   } else if (name) {
     // 1. TCGdex API by name (fast, zero rate limits)

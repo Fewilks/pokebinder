@@ -3,6 +3,8 @@ export interface SetSyncEntry {
   ptcgIo?: string;
   tcgdexSeries?: string;
   tcgdexSet?: string;
+  /** Parent folder on assets.tcgdex.net when sub-set scans live inside the main set directory */
+  tcgdexAssetSet?: string;
   name: string;
   regulation?: string;
 }
@@ -43,16 +45,16 @@ export const SET_SYNC_TABLE: SetSyncEntry[] = [
 
   // Sword & Shield
   { tpci: 'CRZ', ptcgIo: 'swsh12pt5', tcgdexSeries: 'swsh', tcgdexSet: 'swsh12.5', name: 'Crown Zenith', regulation: 'F' },
-  { tpci: '', ptcgIo: 'swsh12pt5gg', tcgdexSeries: 'swsh', tcgdexSet: 'swsh12.5gg', name: 'Crown Zenith Galarian Gallery', regulation: 'F' },
+  { tpci: '', ptcgIo: 'swsh12pt5gg', tcgdexSeries: 'swsh', tcgdexSet: 'swsh12.5gg', tcgdexAssetSet: 'swsh12.5', name: 'Crown Zenith Galarian Gallery', regulation: 'F' },
   { tpci: 'SIT', ptcgIo: 'swsh12', tcgdexSeries: 'swsh', tcgdexSet: 'swsh12', name: 'Silver Tempest', regulation: 'F' },
-  { tpci: '', ptcgIo: 'swsh12tg', tcgdexSeries: 'swsh', tcgdexSet: 'swsh12tg', name: 'Silver Tempest Trainer Gallery', regulation: 'F' },
+  { tpci: '', ptcgIo: 'swsh12tg', tcgdexSeries: 'swsh', tcgdexSet: 'swsh12tg', tcgdexAssetSet: 'swsh12', name: 'Silver Tempest Trainer Gallery', regulation: 'F' },
   { tpci: 'LOR', ptcgIo: 'swsh11', tcgdexSeries: 'swsh', tcgdexSet: 'swsh11', name: 'Lost Origin', regulation: 'F' },
-  { tpci: '', ptcgIo: 'swsh11tg', tcgdexSeries: 'swsh', tcgdexSet: 'swsh11tg', name: 'Lost Origin Trainer Gallery', regulation: 'F' },
+  { tpci: '', ptcgIo: 'swsh11tg', tcgdexSeries: 'swsh', tcgdexSet: 'swsh11tg', tcgdexAssetSet: 'swsh11', name: 'Lost Origin Trainer Gallery', regulation: 'F' },
   { tpci: 'PGO', ptcgIo: 'pgo', tcgdexSeries: 'swsh', tcgdexSet: 'swsh10.5', name: 'Pokémon GO', regulation: 'F' },
   { tpci: 'ASR', ptcgIo: 'swsh10', tcgdexSeries: 'swsh', tcgdexSet: 'swsh10', name: 'Astral Radiance', regulation: 'F' },
-  { tpci: '', ptcgIo: 'swsh10tg', tcgdexSeries: 'swsh', tcgdexSet: 'swsh10tg', name: 'Astral Radiance Trainer Gallery', regulation: 'F' },
+  { tpci: '', ptcgIo: 'swsh10tg', tcgdexSeries: 'swsh', tcgdexSet: 'swsh10tg', tcgdexAssetSet: 'swsh10', name: 'Astral Radiance Trainer Gallery', regulation: 'F' },
   { tpci: 'BRS', ptcgIo: 'swsh9', tcgdexSeries: 'swsh', tcgdexSet: 'swsh9', name: 'Brilliant Stars', regulation: 'F' },
-  { tpci: '', ptcgIo: 'swsh9tg', tcgdexSeries: 'swsh', tcgdexSet: 'swsh9tg', name: 'Brilliant Stars Trainer Gallery', regulation: 'F' },
+  { tpci: '', ptcgIo: 'swsh9tg', tcgdexSeries: 'swsh', tcgdexSet: 'swsh9tg', tcgdexAssetSet: 'swsh9', name: 'Brilliant Stars Trainer Gallery', regulation: 'F' },
   { tpci: 'FST', ptcgIo: 'swsh8', tcgdexSeries: 'swsh', tcgdexSet: 'swsh8', name: 'Fusion Strike', regulation: 'E' },
   { tpci: 'CEL', ptcgIo: 'cel25', tcgdexSeries: 'swsh', tcgdexSet: 'cel25', name: 'Celebrations', regulation: 'E' },
   { tpci: '', ptcgIo: 'cel25c', tcgdexSeries: 'swsh', tcgdexSet: 'cel25cc', name: 'Celebrations Classic Collection', regulation: 'E' },
@@ -60,7 +62,7 @@ export const SET_SYNC_TABLE: SetSyncEntry[] = [
   { tpci: 'CRE', ptcgIo: 'swsh6', tcgdexSeries: 'swsh', tcgdexSet: 'swsh6', name: 'Chilling Reign', regulation: 'E' },
   { tpci: 'BST', ptcgIo: 'swsh5', tcgdexSeries: 'swsh', tcgdexSet: 'swsh5', name: 'Battle Styles', regulation: 'E' },
   { tpci: 'SHF', ptcgIo: 'swsh45', tcgdexSeries: 'swsh', tcgdexSet: 'swsh4.5', name: 'Shining Fates', regulation: 'D' },
-  { tpci: '', ptcgIo: 'swsh45sv', tcgdexSeries: 'swsh', tcgdexSet: 'swsh4.5sv', name: 'Shining Fates Shiny Vault', regulation: 'D' },
+  { tpci: '', ptcgIo: 'swsh45sv', tcgdexSeries: 'swsh', tcgdexSet: 'swsh4.5sv', tcgdexAssetSet: 'swsh4.5', name: 'Shining Fates Shiny Vault', regulation: 'D' },
   { tpci: 'VIV', ptcgIo: 'swsh4', tcgdexSeries: 'swsh', tcgdexSet: 'swsh4', name: 'Vivid Voltage', regulation: 'D' },
   { tpci: 'DAA', ptcgIo: 'swsh3', tcgdexSeries: 'swsh', tcgdexSet: 'swsh3', name: 'Darkness Ablaze', regulation: 'D' },
   { tpci: 'RCL', ptcgIo: 'swsh2', tcgdexSeries: 'swsh', tcgdexSet: 'swsh2', name: 'Rebel Clash', regulation: 'D' },
@@ -71,6 +73,7 @@ export const SET_SYNC_TABLE: SetSyncEntry[] = [
   // Sun & Moon
   { tpci: 'CEC', ptcgIo: 'sm12', tcgdexSeries: 'sm', tcgdexSet: 'sm12', name: 'Cosmic Eclipse' },
   { tpci: 'HIF', ptcgIo: 'sm115', tcgdexSeries: 'sm', tcgdexSet: 'sm115', name: 'Hidden Fates' },
+  { tpci: '', ptcgIo: 'sma', tcgdexSeries: 'sm', tcgdexSet: 'sma', name: 'Hidden Fates Shiny Vault' },
   { tpci: 'UNM', ptcgIo: 'sm11', tcgdexSeries: 'sm', tcgdexSet: 'sm11', name: 'Unified Minds' },
   { tpci: 'UNB', ptcgIo: 'sm10', tcgdexSeries: 'sm', tcgdexSet: 'sm10', name: 'Unbroken Bonds' },
   { tpci: 'DET', ptcgIo: 'det1', tcgdexSeries: 'sm', tcgdexSet: 'det1', name: 'Detective Pikachu' },
@@ -290,9 +293,10 @@ export function tcgdexUrl(
   lang: 'pt' | 'en' = 'en',
 ): string | null {
   const entry = findSet(setCode);
-  if (!entry?.tcgdexSeries || !entry?.tcgdexSet) return null;
+  const assetSet = entry?.tcgdexAssetSet || entry?.tcgdexSet;
+  if (!entry?.tcgdexSeries || !assetSet) return null;
   const padNum = pad3Number(setNumber);
-  return `https://assets.tcgdex.net/${lang}/${entry.tcgdexSeries}/${entry.tcgdexSet}/${padNum}/high.webp`;
+  return `https://assets.tcgdex.net/${lang}/${entry.tcgdexSeries}/${assetSet}/${padNum}/high.webp`;
 }
 
 export function buildImageHierarchy(
@@ -302,6 +306,7 @@ export function buildImageHierarchy(
 ): string[] {
   const strippedNum = stripLeadingZeros(setNumber);
   const entry = findSet(setCode);
+  const assetSet = entry?.tcgdexAssetSet || entry?.tcgdexSet;
 
   const directCandidates: Array<string | null> = [
     pocketLimitlessUrl(setCode, setNumber),
@@ -310,8 +315,8 @@ export function buildImageHierarchy(
     tcgdexUrl(setCode, setNumber, lang),
     tcgdexUrl(setCode, setNumber, lang === 'en' ? 'pt' : 'en'),
     // Older WOTC / EX sets on TCGdex assets use unpadded card numbers (e.g. /base/base1/4/high.webp)
-    entry?.tcgdexSeries && entry?.tcgdexSet
-      ? `https://assets.tcgdex.net/en/${entry.tcgdexSeries}/${entry.tcgdexSet}/${strippedNum}/high.webp`
+    entry?.tcgdexSeries && assetSet
+      ? `https://assets.tcgdex.net/en/${entry.tcgdexSeries}/${assetSet}/${strippedNum}/high.webp`
       : null,
   ];
 

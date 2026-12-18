@@ -212,7 +212,7 @@ const memCatalogSearchCache = new Map<
 >();
 
 const LS_PREFIX = 'tcgdex:v3:';
-const LS_SET_PREFIX = 'tcgdex:set:v5:';
+const LS_SET_PREFIX = 'tcgdex:set:v7:';
 const LS_TTL_MS = 1000 * 60 * 60 * 24 * 7; // 7 dias
 
 function loadFromLS<T>(fullKey: string): T | null {
@@ -539,10 +539,15 @@ export async function fetchTcgdexSet(
                 match?.supertype || c.supertype,
                 c.name,
               );
+              const assetScanUrl =
+                mapped?.tcgdexAssetSet
+                  ? tcgdexUrl(resolvedTcgdexId, c.localId, preferLang)
+                  : null;
               const directLarge =
                 c.directLargeImage ||
                 (!c.image
-                  ? (match?.images?.large ? wrapPtcgIoProxy(match.images.large) : null) ||
+                  ? assetScanUrl ||
+                    (match?.images?.large ? wrapPtcgIoProxy(match.images.large) : null) ||
                     pocketLimitlessUrl(setId, c.localId) ||
                     (mapped?.tpci ? limitlessUrl(mapped.tpci, c.localId, preferLang) : null) ||
                     (mapped?.tpci ? limitlessUrl(mapped.tpci, c.localId, 'en') : null) ||
@@ -551,7 +556,8 @@ export async function fetchTcgdexSet(
               const directSmall =
                 c.directSmallImage ||
                 (!c.image
-                  ? (match?.images?.small ? wrapPtcgIoProxy(match.images.small) : null) ||
+                  ? assetScanUrl ||
+                    (match?.images?.small ? wrapPtcgIoProxy(match.images.small) : null) ||
                     pocketLimitlessUrl(setId, c.localId) ||
                     (mapped?.tpci ? limitlessUrl(mapped.tpci, c.localId, preferLang) : null) ||
                     (mapped?.tpci ? limitlessUrl(mapped.tpci, c.localId, 'en') : null) ||

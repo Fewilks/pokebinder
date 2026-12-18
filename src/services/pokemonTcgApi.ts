@@ -10,6 +10,7 @@ import {
   findSet,
   limitlessUrl,
   PRIORITY_TCGDEX_SETS,
+  proxiedPtcgIoUrl,
   PT_BR_CARD_ALIASES,
   ptcgIoUrl,
   stripLeadingZeros,
@@ -33,7 +34,7 @@ import {
 } from './tcgdexRuntime';
 import { formatRarityLabel, pickBestRarity } from './rarityUtils';
 
-const CACHE_STORAGE_KEY = 'pokevault_tcg_card_cache_v6';
+const CACHE_STORAGE_KEY = 'pokevault_tcg_card_cache_v7';
 const CACHE_TTL_MS = 1000 * 60 * 60 * 24 * 14; // 14 days
 
 const memoryCache = new Map<string, CachedCardEntry>();
@@ -50,6 +51,7 @@ function ensureCacheLoaded(): void {
     localStorage.removeItem('pokevault_tcg_card_cache_v3');
     localStorage.removeItem('pokevault_tcg_card_cache_v4');
     localStorage.removeItem('pokevault_tcg_card_cache_v5');
+    localStorage.removeItem('pokevault_tcg_card_cache_v6');
     const raw = localStorage.getItem(CACHE_STORAGE_KEY);
     if (!raw) return;
     const parsed = JSON.parse(raw) as Record<string, CachedCardEntry>;
@@ -93,6 +95,7 @@ export function clearCardCache(): void {
     localStorage.removeItem('pokevault_tcg_card_cache_v3');
     localStorage.removeItem('pokevault_tcg_card_cache_v4');
     localStorage.removeItem('pokevault_tcg_card_cache_v5');
+    localStorage.removeItem('pokevault_tcg_card_cache_v6');
     localStorage.removeItem(CACHE_STORAGE_KEY);
   } catch {
     // ignore
@@ -391,18 +394,19 @@ async function mapTcgdexCardToPokemonData(
     extraFallbacks.push(`${baseImage}/high.png`);
   }
 
-  // Fallback for sets without TCGdex image property (e.g. sve / mee Energies or classic promos)
+  // Fallback for sets without TCGdex image property (e.g. mep, sve, mee, or classic promos)
   if (!large) {
-    const ptcgHi =
-      ghMatch?.images?.large ||
-      ptcgIoUrl(mapped?.ptcgIo || resolvedSetId, localId, true);
-    const limHi = limitlessUrl(mapped?.tpci || resolvedSetId, localId);
-    const ptcgLo =
-      ghMatch?.images?.small ||
-      ptcgIoUrl(mapped?.ptcgIo || resolvedSetId, localId, false);
-    large = ptcgHi || limHi || ptcgLo || '';
-    small = ptcgLo || limHi || large;
-    if (limHi) extraFallbacks.push(limHi);
+    const preferLang: 'pt' | 'en' = lang === 'pt' ? 'pt' : 'en';
+    const limPref = limitlessUrl(mapped?.tpci || resolvedSetId, localId, preferLang);
+    const limEn = limitlessUrl(mapped?.tpci || resolvedSetId, localId, 'en');
+    const tcgdexEn = tcgdexUrl(mapped?.tpci || resolvedSetId, localId, 'en');
+    const ptcgHi = ghMatch?.images?.large || proxiedPtcgIoUrl(mapped?.ptcgIo || resolvedSetId, localId, true);
+    const ptcgLo = ghMatch?.images?.small || proxiedPtcgIoUrl(mapped?.ptcgIo || resolvedSetId, localId, false);
+
+    large = ghMatch?.images?.large || limPref || limEn || tcgdexEn || ptcgHi || '';
+    small = ghMatch?.images?.small || limPref || limEn || tcgdexEn || ptcgLo || large;
+    if (limEn) extraFallbacks.push(limEn);
+    if (tcgdexEn) extraFallbacks.push(tcgdexEn);
     if (ptcgHi) extraFallbacks.push(ptcgHi);
   }
 
@@ -608,9 +612,11 @@ async function fallbackDirectLookup(
     if (mapped) {
       const mappedLang: 'pt' | 'en' = lang === 'pt' ? 'pt' : 'en';
       const directHd =
+        limitlessUrl(slot.setId, slot.cardNumber, mappedLang) ||
+        limitlessUrl(slot.setId, slot.cardNumber, 'en') ||
         tcgdexUrl(slot.setId, slot.cardNumber, mappedLang) ||
-        limitlessUrl(slot.setId, slot.cardNumber) ||
-        ptcgIoUrl(slot.setId, slot.cardNumber, true);
+        tcgdexUrl(slot.setId, slot.cardNumber, 'en') ||
+        proxiedPtcgIoUrl(slot.setId, slot.cardNumber, true);
       if (directHd) {
         return enrichCardHdImages(
           {
@@ -830,10 +836,13 @@ export async function searchCardsCatalog(
       const ghMatch =
         ghMap?.get(brief.localId.toLowerCase()) ??
         ghMap?.get(stripLeadingZeros(brief.localId).toLowerCase());
+      const preferLang: 'pt' | 'en' = lang === 'pt' ? 'pt' : 'en';
       const fallbackUrl =
         ghMatch?.images?.large ||
-        ptcgIoUrl(fallbackSet, brief.localId, true) ||
-        limitlessUrl(fallbackSet, brief.localId) ||
+        limitlessUrl(fallbackSet, brief.localId, preferLang) ||
+        limitlessUrl(fallbackSet, brief.localId, 'en') ||
+        tcgdexUrl(fallbackSet, brief.localId, 'en') ||
+        proxiedPtcgIoUrl(fallbackSet, brief.localId, true) ||
         '';
       if (!fallbackUrl) return null;
 

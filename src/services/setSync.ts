@@ -18,6 +18,7 @@ export const SET_SYNC_TABLE: SetSyncEntry[] = [
   { tpci: 'PFL', ptcgIo: 'me2', tcgdexSeries: 'me', tcgdexSet: 'me02', name: 'Phantasmal Flames', regulation: 'I' },
   { tpci: 'MEG', ptcgIo: 'me1', tcgdexSeries: 'me', tcgdexSet: 'me01', name: 'Mega Evolution', regulation: 'I' },
   { tpci: 'MEE', ptcgIo: 'mee', tcgdexSeries: 'me', tcgdexSet: 'mee', name: 'Mega Evolution Energies', regulation: 'I' },
+  { tpci: 'MEP', ptcgIo: 'mep', tcgdexSeries: 'me', tcgdexSet: 'mep', name: 'MEP Black Star Promos', regulation: 'I' },
 
   // Scarlet & Violet
   { tpci: 'WHT', ptcgIo: 'rsv10pt5', tcgdexSeries: 'sv', tcgdexSet: 'sv10.5w', name: 'White Flare', regulation: 'I' },
@@ -116,6 +117,7 @@ export const SET_SYNC_TABLE: SetSyncEntry[] = [
   { tpci: 'UD', ptcgIo: 'hgss3', tcgdexSeries: 'hgss', tcgdexSet: 'hgss3', name: 'HS—Undaunted' },
   { tpci: 'UL', ptcgIo: 'hgss2', tcgdexSeries: 'hgss', tcgdexSet: 'hgss2', name: 'HS—Unleashed' },
   { tpci: 'HS', ptcgIo: 'hgss1', tcgdexSeries: 'hgss', tcgdexSet: 'hgss1', name: 'HeartGold & SoulSilver' },
+  { tpci: 'HGSSP', ptcgIo: 'hgssp', tcgdexSeries: 'hgss', tcgdexSet: 'hgssp', name: 'HGSS Black Star Promos' },
 
   // Platinum & Diamond & Pearl
   { tpci: 'AR', ptcgIo: 'pl4', tcgdexSeries: 'pl', tcgdexSet: 'pl4', name: 'Platinum—Arceus' },
@@ -129,6 +131,8 @@ export const SET_SYNC_TABLE: SetSyncEntry[] = [
   { tpci: 'SW', ptcgIo: 'dp3', tcgdexSeries: 'dp', tcgdexSet: 'dp3', name: 'Secret Wonders' },
   { tpci: 'MT', ptcgIo: 'dp2', tcgdexSeries: 'dp', tcgdexSet: 'dp2', name: 'Mysterious Treasures' },
   { tpci: 'DP', ptcgIo: 'dp1', tcgdexSeries: 'dp', tcgdexSet: 'dp1', name: 'Diamond & Pearl' },
+  { tpci: 'DPP', ptcgIo: 'dpp', tcgdexSeries: 'dp', tcgdexSet: 'dpp', name: 'DP Black Star Promos' },
+  { tpci: 'NP', ptcgIo: 'np', tcgdexSeries: 'pop', tcgdexSet: 'np', name: 'Nintendo Black Star Promos' },
 
   // EX Series
   { tpci: 'PK', ptcgIo: 'ex16', tcgdexSeries: 'ex', tcgdexSet: 'ex16', name: 'EX Power Keepers' },
@@ -203,12 +207,26 @@ export function ptcgIoUrl(
   return `https://images.pokemontcg.io/${ptcgSet}/${num}${hires ? '_hires' : ''}.png`;
 }
 
-export function limitlessUrl(setCode: string, setNumber: string | number): string | null {
+export function proxiedPtcgIoUrl(
+  setCode: string,
+  setNumber: string | number,
+  hires = true,
+): string | null {
+  const raw = ptcgIoUrl(setCode, setNumber, hires);
+  return raw ? `/api/tcg/image?url=${encodeURIComponent(raw)}` : null;
+}
+
+export function limitlessUrl(
+  setCode: string,
+  setNumber: string | number,
+  lang: 'pt' | 'en' = 'en',
+): string | null {
   const entry = findSet(setCode);
   const tpci = (entry?.tpci || setCode).toUpperCase().trim();
   if (!tpci) return null;
   const padNum = pad3Number(setNumber);
-  return `https://limitlesstcg.nyc3.cdn.digitaloceanspaces.com/tpci/${tpci}/${tpci}_${padNum}_R_EN.png`;
+  const langSuffix = lang === 'pt' ? 'PT' : 'EN';
+  return `https://limitlesstcg.nyc3.cdn.digitaloceanspaces.com/tpci/${tpci}/${tpci}_${padNum}_R_${langSuffix}.png`;
 }
 
 export function tcgdexUrl(
@@ -230,25 +248,31 @@ export function buildImageHierarchy(
   const strippedNum = stripLeadingZeros(setNumber);
   const entry = findSet(setCode);
 
-  const urls: Array<string | null> = [
-    ptcgIoUrl(setCode, setNumber, true),
-    limitlessUrl(setCode, setNumber),
+  const directCandidates: Array<string | null> = [
+    lang === 'pt' ? limitlessUrl(setCode, setNumber, 'pt') : null,
+    limitlessUrl(setCode, setNumber, 'en'),
     tcgdexUrl(setCode, setNumber, lang),
     tcgdexUrl(setCode, setNumber, lang === 'en' ? 'pt' : 'en'),
     // Older WOTC / EX sets on TCGdex assets use unpadded card numbers (e.g. /base/base1/4/high.webp)
     entry?.tcgdexSeries && entry?.tcgdexSet
       ? `https://assets.tcgdex.net/en/${entry.tcgdexSeries}/${entry.tcgdexSet}/${strippedNum}/high.webp`
       : null,
-    ptcgIoUrl(setCode, setNumber, false),
   ];
 
-  const valid = urls.filter((u): u is string => Boolean(u));
-  const withProxies: string[] = [];
-  for (const url of valid) {
-    withProxies.push(url);
-    withProxies.push(`/api/tcg/image?url=${encodeURIComponent(url)}`);
+  const validDirect = directCandidates.filter((u): u is string => Boolean(u));
+  const urls: string[] = [];
+  for (const url of validDirect) {
+    urls.push(url);
+    urls.push(`/api/tcg/image?url=${encodeURIComponent(url)}`);
   }
-  return Array.from(new Set(withProxies));
+
+  // Speculative pokemontcg.io URLs MUST go through /api/tcg/image so 404 card-back PNGs trigger onError
+  const ptcgHi = proxiedPtcgIoUrl(setCode, setNumber, true);
+  const ptcgLo = proxiedPtcgIoUrl(setCode, setNumber, false);
+  if (ptcgHi) urls.push(ptcgHi);
+  if (ptcgLo) urls.push(ptcgLo);
+
+  return Array.from(new Set(urls));
 }
 
 export const PRIORITY_TCGDEX_SETS = [

@@ -4,7 +4,15 @@
 // ============================================================================
 
 import type { CardCategory, CardLanguage } from '../types/binder';
-import { findSet, ptcgIoUrl, SET_SYNC_TABLE, stripLeadingZeros } from './setSync';
+import {
+  findSet,
+  limitlessUrl,
+  proxiedPtcgIoUrl,
+  ptcgIoUrl,
+  SET_SYNC_TABLE,
+  stripLeadingZeros,
+  tcgdexUrl,
+} from './setSync';
 import {
   mapRarityToTcgdexEn,
   matchesRarityFilter,
@@ -169,7 +177,7 @@ const memCatalogSearchCache = new Map<
 >();
 
 const LS_PREFIX = 'tcgdex:v3:';
-const LS_SET_PREFIX = 'tcgdex:set:v3:';
+const LS_SET_PREFIX = 'tcgdex:set:v4:';
 const LS_TTL_MS = 1000 * 60 * 60 * 24 * 7; // 7 dias
 
 function loadFromLS<T>(fullKey: string): T | null {
@@ -448,22 +456,43 @@ export async function fetchTcgdexSet(
     try {
       let detail = await fetchRawTcgdexSet(resolvedTcgdexId, lang);
 
-      // Classic sets return empty cards[] in PT -> fallback to EN
-      if ((!detail || detail.cards.length === 0) && lang !== 'en') {
+      // Classic sets return empty cards[] in PT, and promo sets often omit image URLs in PT -> merge EN images
+      const missingImages =
+        detail?.cards?.filter((c) => !c.image && !c.directLargeImage).length ?? 0;
+      if ((!detail || detail.cards.length === 0 || (lang !== 'en' && missingImages > 0)) && lang !== 'en') {
         const enDetail = await fetchRawTcgdexSet(resolvedTcgdexId, 'en');
         if (enDetail && enDetail.cards.length > 0) {
-          detail = {
-            ...enDetail,
-            name: detail?.name || enDetail.name,
-          };
+          if (!detail || detail.cards.length === 0) {
+            detail = {
+              ...enDetail,
+              name: detail?.name || enDetail.name,
+            };
+          } else {
+            const enByNum = new Map<string, TcgdexCardBrief>();
+            for (const ec of enDetail.cards) {
+              enByNum.set(ec.localId.toLowerCase(), ec);
+              enByNum.set(stripLeadingZeros(ec.localId).toLowerCase(), ec);
+            }
+            detail = {
+              ...detail,
+              cards: detail.cards.map((c) => {
+                if (c.image) return c;
+                const enMatch =
+                  enByNum.get(c.localId.toLowerCase()) ??
+                  enByNum.get(stripLeadingZeros(c.localId).toLowerCase());
+                return enMatch?.image ? { ...c, image: enMatch.image } : c;
+              }),
+            };
+          }
         }
       }
 
-      // Cross-enrich brief cards with pokemon-tcg-data metadata (accurate rarity, supertype, missing images)
+      // Cross-enrich brief cards with pokemon-tcg-data metadata + Limitless/TCGdex images
       if (detail && detail.cards.length > 0) {
         const ghMap = await fetchGithubSetMetadataMap(mapped?.ptcgIo || resolvedTcgdexId);
         const hasAnyImage = detail.cards.some((c) => Boolean(c.image || c.directLargeImage));
-        if (ghMap || !hasAnyImage) {
+        if (ghMap || !hasAnyImage || detail.cards.some((c) => !c.image && !c.directLargeImage)) {
+          const preferLang: 'pt' | 'en' = lang === 'pt' ? 'pt' : 'en';
           detail = {
             ...detail,
             cards: detail.cards.map((c) => {
@@ -479,14 +508,20 @@ export async function fetchTcgdexSet(
                 c.directLargeImage ||
                 (!c.image
                   ? match?.images?.large ||
-                    ptcgIoUrl(mapped?.ptcgIo || setId, c.localId, true) ||
+                    limitlessUrl(mapped?.tpci || setId, c.localId, preferLang) ||
+                    limitlessUrl(mapped?.tpci || setId, c.localId, 'en') ||
+                    tcgdexUrl(mapped?.tpci || setId, c.localId, 'en') ||
+                    proxiedPtcgIoUrl(mapped?.ptcgIo || setId, c.localId, true) ||
                     undefined
                   : undefined);
               const directSmall =
                 c.directSmallImage ||
                 (!c.image
                   ? match?.images?.small ||
-                    ptcgIoUrl(mapped?.ptcgIo || setId, c.localId, false) ||
+                    limitlessUrl(mapped?.tpci || setId, c.localId, preferLang) ||
+                    limitlessUrl(mapped?.tpci || setId, c.localId, 'en') ||
+                    tcgdexUrl(mapped?.tpci || setId, c.localId, 'en') ||
+                    proxiedPtcgIoUrl(mapped?.ptcgIo || setId, c.localId, false) ||
                     undefined
                   : undefined);
 
@@ -562,14 +597,15 @@ export async function fetchTcgdexCardDetail(
       const primary = await fetchRawCardDetail(cardId, lang);
 
       let merged = primary;
-      // Fallback to EN detail if localized detail is missing OR lacks valid rarity
-      if (lang !== 'en' && (!primary || !sanitizeRawRarity(primary.rarity))) {
+      // Fallback to EN detail if localized detail is missing, lacks valid rarity, or lacks image
+      if (lang !== 'en' && (!primary || !sanitizeRawRarity(primary.rarity) || !primary.image)) {
         const enDetail = await fetchRawCardDetail(cardId, 'en');
         if (enDetail) {
           merged = primary
             ? {
                 ...enDetail,
                 ...primary,
+                image: primary.image || enDetail.image,
                 rarity: pickBestRarity(
                   primary.rarity,
                   enDetail.rarity,

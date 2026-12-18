@@ -81,6 +81,7 @@ const ALLOWED_IMAGE_HOSTS = new Set([
   'assets.tcgdex.net',
   'raw.githubusercontent.com',
   'limitlesstcg.nyc3.cdn.digitaloceanspaces.com',
+  'tcgplayer-cdn.tcgplayer.com',
 ]);
 
 async function fetchWithTimeout(url: string, timeoutMs = 10000): Promise<Response> {

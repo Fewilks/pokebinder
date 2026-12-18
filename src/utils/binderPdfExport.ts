@@ -61,44 +61,68 @@ function loadImageWithCors(url: string, timeoutMs = 8000): Promise<HTMLImageElem
   });
 }
 
+function isPokedexArtUrl(url: string): boolean {
+  return url.includes('PokeAPI/sprites') || url.includes('pokeapi.co/');
+}
+
+function needsCorsProxyForCanvas(url: string): boolean {
+  return (
+    url.startsWith('https://limitlesstcg.nyc3.cdn.digitaloceanspaces.com/') ||
+    url.startsWith('https://tcgplayer-cdn.tcgplayer.com/') ||
+    url.startsWith('https://images.pokemontcg.io/')
+  );
+}
+
 async function resolveCardImageElement(card: PokemonCardData): Promise<HTMLImageElement | null> {
   const isGithubPages =
     typeof window !== 'undefined' && window.location.hostname.endsWith('github.io');
+  const isPokedexCard = card.source === 'pokedex';
 
   const rawCandidates = [
     card.images.large,
     card.images.small,
     ...(card.fallbackImages ?? []),
-  ].filter(Boolean);
+  ].filter((u): u is string => Boolean(u));
 
-  const dex = card.nationalPokedexNumbers?.[0];
-  if (dex && dex > 0) {
-    rawCandidates.push(
-      `https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/other/official-artwork/${dex}.png`,
-    );
-  }
+  // Only allow PokéAPI official artwork if the card itself genuinely is a Pokédex entry
+  const filteredCandidates = rawCandidates.filter((u) => isPokedexCard || !isPokedexArtUrl(u));
 
-  const orderedCandidates = Array.from(new Set(rawCandidates)).filter((u) =>
-    isGithubPages ? !u.startsWith('/api/') : true,
-  );
-
-  // Try direct HTTPS URLs first (with CORS), then local /api/tcg/image proxy if available
-  const directFirst = [
-    ...orderedCandidates.filter((u) => !u.startsWith('/api/')),
-    ...orderedCandidates.filter((u) => u.startsWith('/api/')),
-  ];
-
-  for (const url of directFirst) {
-    const img = await loadImageWithCors(url);
-    if (img && img.naturalWidth > 0) {
-      return img;
+  if (isPokedexCard) {
+    const dex = card.nationalPokedexNumbers?.[0];
+    if (dex && dex > 0) {
+      filteredCandidates.push(
+        `https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/other/official-artwork/${dex}.png`,
+      );
     }
   }
 
-  if (!isGithubPages && card.images.large) {
-    const proxied = `/api/tcg/image?url=${encodeURIComponent(card.images.large)}`;
-    const img = await loadImageWithCors(proxied);
-    if (img && img.naturalWidth > 0) return img;
+  // Expand each URL preserving strict priority order:
+  // - If a CDN lacks CORS headers for canvas export, try /api/tcg/image proxy first (instant & reliable)
+  // - Otherwise try direct URL first, then /api/tcg/image proxy immediately after
+  const orderedCandidates: string[] = [];
+  for (const url of filteredCandidates) {
+    if (url.startsWith('/api/')) {
+      if (!isGithubPages) orderedCandidates.push(url);
+      continue;
+    }
+
+    if (!isGithubPages && needsCorsProxyForCanvas(url)) {
+      orderedCandidates.push(`/api/tcg/image?url=${encodeURIComponent(url)}`);
+      orderedCandidates.push(url);
+    } else {
+      orderedCandidates.push(url);
+      if (!isGithubPages) {
+        orderedCandidates.push(`/api/tcg/image?url=${encodeURIComponent(url)}`);
+      }
+    }
+  }
+
+  const deduped = Array.from(new Set(orderedCandidates));
+  for (const url of deduped) {
+    const img = await loadImageWithCors(url);
+    if (img && img.naturalWidth > 0 && img.naturalHeight > 0) {
+      return img;
+    }
   }
 
   return null;

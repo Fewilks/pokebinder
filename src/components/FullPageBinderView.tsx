@@ -71,11 +71,14 @@ const FullPageCardTile: React.FC<FullPageCardTileProps> = ({
 
   const candidates = React.useMemo(() => {
     if (!slotState.card) return [];
+    const isPokedex = slotState.card.source === 'pokedex';
     const primary = slotState.card.images.large || slotState.card.images.small;
-    const fallbacks = slotState.card.fallbackImages ?? [];
+    const fallbacks = (slotState.card.fallbackImages ?? []).filter(
+      (u) => isPokedex || !u.includes('PokeAPI/sprites'),
+    );
     const dex = slotState.card.nationalPokedexNumbers?.[0];
     const extraPokedex =
-      dex && dex > 0
+      isPokedex && dex && dex > 0
         ? [
             `https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/other/official-artwork/${dex}.png`,
           ]

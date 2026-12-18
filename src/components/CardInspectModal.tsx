@@ -77,13 +77,19 @@ export const CardInspectModal: React.FC<CardInspectModalProps> = ({
 
   const imageCandidates = React.useMemo(() => {
     if (!card) return [];
+    const isPokedex = card.source === 'pokedex';
     const primary = card.images.large || card.images.small;
-    const proxyLarge = primary ? `/api/tcg/image?url=${encodeURIComponent(primary)}` : '';
+    const proxyLarge =
+      primary && !primary.startsWith('/api/')
+        ? `/api/tcg/image?url=${encodeURIComponent(primary)}`
+        : '';
     const small = card.images.small;
-    const fallbacks = card.fallbackImages ?? [];
+    const fallbacks = (card.fallbackImages ?? []).filter(
+      (u) => isPokedex || !u.includes('PokeAPI/sprites'),
+    );
     const dex = card.nationalPokedexNumbers?.[0];
     const dexUrl =
-      dex && dex > 0
+      isPokedex && dex && dex > 0
         ? `https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/other/official-artwork/${dex}.png`
         : '';
     return Array.from(

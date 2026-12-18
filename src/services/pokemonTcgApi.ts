@@ -38,7 +38,7 @@ import {
 } from './tcgdexRuntime';
 import { formatRarityLabel, pickBestRarity } from './rarityUtils';
 
-const CACHE_STORAGE_KEY = 'pokevault_tcg_card_cache_v8';
+const CACHE_STORAGE_KEY = 'pokevault_tcg_card_cache_v9';
 const CACHE_TTL_MS = 1000 * 60 * 60 * 24 * 14; // 14 days
 
 const memoryCache = new Map<string, CachedCardEntry>();
@@ -57,6 +57,7 @@ function ensureCacheLoaded(): void {
     localStorage.removeItem('pokevault_tcg_card_cache_v5');
     localStorage.removeItem('pokevault_tcg_card_cache_v6');
     localStorage.removeItem('pokevault_tcg_card_cache_v7');
+    localStorage.removeItem('pokevault_tcg_card_cache_v8');
     const raw = localStorage.getItem(CACHE_STORAGE_KEY);
     if (!raw) return;
     const parsed = JSON.parse(raw) as Record<string, CachedCardEntry>;
@@ -102,6 +103,7 @@ export function clearCardCache(): void {
     localStorage.removeItem('pokevault_tcg_card_cache_v5');
     localStorage.removeItem('pokevault_tcg_card_cache_v6');
     localStorage.removeItem('pokevault_tcg_card_cache_v7');
+    localStorage.removeItem('pokevault_tcg_card_cache_v8');
     localStorage.removeItem(CACHE_STORAGE_KEY);
   } catch {
     // ignore
@@ -169,6 +171,7 @@ function buildHdFallbackChain(
   setCode?: string,
   cardNumber?: string,
   lang: CardLanguage = 'en',
+  allowPokedexFallback = false,
 ): string[] {
   const candidates: string[] = [];
 
@@ -200,7 +203,7 @@ function buildHdFallbackChain(
     }
   }
 
-  if (dexNumbers && dexNumbers.length > 0 && dexNumbers[0] > 0) {
+  if (allowPokedexFallback && dexNumbers && dexNumbers.length > 0 && dexNumbers[0] > 0) {
     const dexArt = `https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/other/official-artwork/${dexNumbers[0]}.png`;
     candidates.push(dexArt);
     candidates.push(`/api/tcg/image?url=${encodeURIComponent(dexArt)}`);
@@ -234,6 +237,7 @@ function enrichCardHdImages(
       card.set?.id,
       card.number,
       lang,
+      card.source === 'pokedex',
     ),
   };
 }

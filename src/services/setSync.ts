@@ -10,7 +10,8 @@ export interface SetSyncEntry {
 export const SET_SYNC_TABLE: SetSyncEntry[] = [
   // Mega Evolution / Recent
   { tpci: 'DLR', ptcgIo: 'me6', tcgdexSeries: 'me', tcgdexSet: 'me06', name: 'Delta Reign', regulation: 'J' },
-  { tpci: '30C', ptcgIo: 'me55', tcgdexSeries: 'me', tcgdexSet: 'me55', name: '30th Celebration', regulation: 'J' },
+  { tpci: '30C', ptcgIo: '30th', tcgdexSeries: 'me', tcgdexSet: '30th', name: '30th Celebration', regulation: 'J' },
+  { tpci: '', ptcgIo: '30th-c', tcgdexSeries: 'me', tcgdexSet: '30th-c', name: '30th Classic Collection', regulation: 'J' },
   { tpci: 'PBL', ptcgIo: 'me5', tcgdexSeries: 'me', tcgdexSet: 'me05', name: 'Pitch Black', regulation: 'J' },
   { tpci: 'CRI', ptcgIo: 'me4', tcgdexSeries: 'me', tcgdexSet: 'me04', name: 'Chaos Rising', regulation: 'J' },
   { tpci: 'POR', ptcgIo: 'me3', tcgdexSeries: 'me', tcgdexSet: 'me03', name: 'Perfect Order', regulation: 'I' },
@@ -42,22 +43,30 @@ export const SET_SYNC_TABLE: SetSyncEntry[] = [
 
   // Sword & Shield
   { tpci: 'CRZ', ptcgIo: 'swsh12pt5', tcgdexSeries: 'swsh', tcgdexSet: 'swsh12.5', name: 'Crown Zenith', regulation: 'F' },
+  { tpci: '', ptcgIo: 'swsh12pt5gg', tcgdexSeries: 'swsh', tcgdexSet: 'swsh12.5gg', name: 'Crown Zenith Galarian Gallery', regulation: 'F' },
   { tpci: 'SIT', ptcgIo: 'swsh12', tcgdexSeries: 'swsh', tcgdexSet: 'swsh12', name: 'Silver Tempest', regulation: 'F' },
+  { tpci: '', ptcgIo: 'swsh12tg', tcgdexSeries: 'swsh', tcgdexSet: 'swsh12tg', name: 'Silver Tempest Trainer Gallery', regulation: 'F' },
   { tpci: 'LOR', ptcgIo: 'swsh11', tcgdexSeries: 'swsh', tcgdexSet: 'swsh11', name: 'Lost Origin', regulation: 'F' },
+  { tpci: '', ptcgIo: 'swsh11tg', tcgdexSeries: 'swsh', tcgdexSet: 'swsh11tg', name: 'Lost Origin Trainer Gallery', regulation: 'F' },
   { tpci: 'PGO', ptcgIo: 'pgo', tcgdexSeries: 'swsh', tcgdexSet: 'swsh10.5', name: 'Pokémon GO', regulation: 'F' },
   { tpci: 'ASR', ptcgIo: 'swsh10', tcgdexSeries: 'swsh', tcgdexSet: 'swsh10', name: 'Astral Radiance', regulation: 'F' },
+  { tpci: '', ptcgIo: 'swsh10tg', tcgdexSeries: 'swsh', tcgdexSet: 'swsh10tg', name: 'Astral Radiance Trainer Gallery', regulation: 'F' },
   { tpci: 'BRS', ptcgIo: 'swsh9', tcgdexSeries: 'swsh', tcgdexSet: 'swsh9', name: 'Brilliant Stars', regulation: 'F' },
+  { tpci: '', ptcgIo: 'swsh9tg', tcgdexSeries: 'swsh', tcgdexSet: 'swsh9tg', name: 'Brilliant Stars Trainer Gallery', regulation: 'F' },
   { tpci: 'FST', ptcgIo: 'swsh8', tcgdexSeries: 'swsh', tcgdexSet: 'swsh8', name: 'Fusion Strike', regulation: 'E' },
   { tpci: 'CEL', ptcgIo: 'cel25', tcgdexSeries: 'swsh', tcgdexSet: 'cel25', name: 'Celebrations', regulation: 'E' },
+  { tpci: '', ptcgIo: 'cel25c', tcgdexSeries: 'swsh', tcgdexSet: 'cel25cc', name: 'Celebrations Classic Collection', regulation: 'E' },
   { tpci: 'EVS', ptcgIo: 'swsh7', tcgdexSeries: 'swsh', tcgdexSet: 'swsh7', name: 'Evolving Skies', regulation: 'E' },
   { tpci: 'CRE', ptcgIo: 'swsh6', tcgdexSeries: 'swsh', tcgdexSet: 'swsh6', name: 'Chilling Reign', regulation: 'E' },
   { tpci: 'BST', ptcgIo: 'swsh5', tcgdexSeries: 'swsh', tcgdexSet: 'swsh5', name: 'Battle Styles', regulation: 'E' },
   { tpci: 'SHF', ptcgIo: 'swsh45', tcgdexSeries: 'swsh', tcgdexSet: 'swsh4.5', name: 'Shining Fates', regulation: 'D' },
+  { tpci: '', ptcgIo: 'swsh45sv', tcgdexSeries: 'swsh', tcgdexSet: 'swsh4.5sv', name: 'Shining Fates Shiny Vault', regulation: 'D' },
   { tpci: 'VIV', ptcgIo: 'swsh4', tcgdexSeries: 'swsh', tcgdexSet: 'swsh4', name: 'Vivid Voltage', regulation: 'D' },
   { tpci: 'DAA', ptcgIo: 'swsh3', tcgdexSeries: 'swsh', tcgdexSet: 'swsh3', name: 'Darkness Ablaze', regulation: 'D' },
   { tpci: 'RCL', ptcgIo: 'swsh2', tcgdexSeries: 'swsh', tcgdexSet: 'swsh2', name: 'Rebel Clash', regulation: 'D' },
   { tpci: 'SSH', ptcgIo: 'swsh1', tcgdexSeries: 'swsh', tcgdexSet: 'swsh1', name: 'Sword & Shield', regulation: 'D' },
-  { tpci: 'SP', ptcgIo: 'swshp', tcgdexSeries: 'swsh', tcgdexSet: 'swshp', name: 'SWSH Black Star Promos', regulation: 'D' },
+  { tpci: '', ptcgIo: 'swshp', tcgdexSeries: 'swsh', tcgdexSet: 'swshp', name: 'SWSH Black Star Promos', regulation: 'D' },
+  { tpci: '', ptcgIo: 'fut2020', tcgdexSeries: 'swsh', tcgdexSet: 'fut2020', name: 'Pokémon Futsal 2020' },
 
   // Sun & Moon
   { tpci: 'CEC', ptcgIo: 'sm12', tcgdexSeries: 'sm', tcgdexSet: 'sm12', name: 'Cosmic Eclipse' },
@@ -170,11 +179,26 @@ export const SET_SYNC_TABLE: SetSyncEntry[] = [
   { tpci: 'JU', ptcgIo: 'base2', tcgdexSeries: 'base', tcgdexSet: 'base2', name: 'Jungle' },
   { tpci: 'BS', ptcgIo: 'base1', tcgdexSeries: 'base', tcgdexSet: 'base1', name: 'Base Set' },
   { tpci: 'PR', ptcgIo: 'basep', tcgdexSeries: 'base', tcgdexSet: 'basep', name: 'Wizards Black Star Promos' },
+
+  // Special / McDonald's / Best of Game / Misc Promos (tpci: '' prevents wrong Limitless URL collisions)
+  { tpci: '', ptcgIo: 'bp', tcgdexSeries: 'base', tcgdexSet: 'bog', name: 'Best of Game' },
+  { tpci: '', ptcgIo: 'mcd11', tcgdexSeries: 'bw', tcgdexSet: '2011bw', name: "McDonald's Collection 2011" },
+  { tpci: '', ptcgIo: 'mcd12', tcgdexSeries: 'bw', tcgdexSet: '2012bw', name: "McDonald's Collection 2012" },
+  { tpci: '', ptcgIo: 'mcd14', tcgdexSeries: 'xy', tcgdexSet: '2014xy', name: "McDonald's Collection 2014" },
+  { tpci: '', ptcgIo: 'mcd15', tcgdexSeries: 'xy', tcgdexSet: '2015xy', name: "McDonald's Collection 2015" },
+  { tpci: '', ptcgIo: 'mcd16', tcgdexSeries: 'xy', tcgdexSet: '2016xy', name: "McDonald's Collection 2016" },
+  { tpci: '', ptcgIo: 'mcd17', tcgdexSeries: 'sm', tcgdexSet: '2017sm', name: "McDonald's Collection 2017" },
+  { tpci: '', ptcgIo: 'mcd18', tcgdexSeries: 'sm', tcgdexSet: '2018sm', name: "McDonald's Collection 2018" },
+  { tpci: '', ptcgIo: 'mcd19', tcgdexSeries: 'sm', tcgdexSet: '2019sm', name: "McDonald's Collection 2019" },
+  { tpci: '', ptcgIo: 'mcd21', tcgdexSeries: 'swsh', tcgdexSet: '2021swsh', name: "McDonald's Collection 2021" },
+  { tpci: '', ptcgIo: 'mcd22', tcgdexSeries: 'swsh', tcgdexSet: '2022swsh', name: "McDonald's Collection 2022" },
+  { tpci: '', ptcgIo: '2023sv', tcgdexSeries: 'sv', tcgdexSet: '2023sv', name: "McDonald's Collection 2023" },
+  { tpci: '', ptcgIo: '2024sv', tcgdexSeries: 'sv', tcgdexSet: '2024sv', name: "McDonald's Collection 2024" },
 ];
 
 const LOOKUP_INDEX = new Map<string, SetSyncEntry>();
 for (const entry of SET_SYNC_TABLE) {
-  LOOKUP_INDEX.set(entry.tpci.toLowerCase(), entry);
+  if (entry.tpci) LOOKUP_INDEX.set(entry.tpci.toLowerCase(), entry);
   if (entry.ptcgIo) LOOKUP_INDEX.set(entry.ptcgIo.toLowerCase(), entry);
   if (entry.tcgdexSet) LOOKUP_INDEX.set(entry.tcgdexSet.toLowerCase(), entry);
 }
@@ -207,13 +231,41 @@ export function ptcgIoUrl(
   return `https://images.pokemontcg.io/${ptcgSet}/${num}${hires ? '_hires' : ''}.png`;
 }
 
+export function wrapPtcgIoProxy(url: string): string {
+  if (!url) return url;
+  if (url.startsWith('https://images.pokemontcg.io/')) {
+    return `/api/tcg/image?url=${encodeURIComponent(url)}`;
+  }
+  return url;
+}
+
 export function proxiedPtcgIoUrl(
   setCode: string,
   setNumber: string | number,
   hires = true,
 ): string | null {
   const raw = ptcgIoUrl(setCode, setNumber, hires);
-  return raw ? `/api/tcg/image?url=${encodeURIComponent(raw)}` : null;
+  return raw ? wrapPtcgIoProxy(raw) : null;
+}
+
+export function tcgplayerCdnUrls(productId: number): { large: string; small: string } {
+  return {
+    large: `https://tcgplayer-cdn.tcgplayer.com/product/${productId}_in_1000x1000.jpg`,
+    small: `https://tcgplayer-cdn.tcgplayer.com/product/${productId}_in_400x400.jpg`,
+  };
+}
+
+const POCKET_SET_RE = /^(?:[AB]\d+[a-z]?|P-[A-Z])$/i;
+
+export function pocketLimitlessUrl(
+  setCode: string,
+  setNumber: string | number,
+): string | null {
+  const trimmed = setCode.trim();
+  if (!POCKET_SET_RE.test(trimmed)) return null;
+  const code = trimmed.toUpperCase().replace(/^([AB]\d+)([A-Z])$/, (_, p1, p2) => `${p1}${p2.toLowerCase()}`);
+  const padNum = pad3Number(setNumber);
+  return `https://limitlesstcg.nyc3.cdn.digitaloceanspaces.com/pocket/${code}/${code}_${padNum}_EN.webp`;
 }
 
 export function limitlessUrl(
@@ -222,8 +274,11 @@ export function limitlessUrl(
   lang: 'pt' | 'en' = 'en',
 ): string | null {
   const entry = findSet(setCode);
+  // If set is mapped with empty tpci (e.g. sub-set like 30th-c, cel25cc, swsh4.5sv), never guess a parent set URL
+  if (entry && !entry.tpci) return null;
   const tpci = (entry?.tpci || setCode).toUpperCase().trim();
   if (!tpci) return null;
+  if (POCKET_SET_RE.test(tpci)) return null;
   const padNum = pad3Number(setNumber);
   const langSuffix = lang === 'pt' ? 'PT' : 'EN';
   return `https://limitlesstcg.nyc3.cdn.digitaloceanspaces.com/tpci/${tpci}/${tpci}_${padNum}_R_${langSuffix}.png`;
@@ -249,6 +304,7 @@ export function buildImageHierarchy(
   const entry = findSet(setCode);
 
   const directCandidates: Array<string | null> = [
+    pocketLimitlessUrl(setCode, setNumber),
     lang === 'pt' ? limitlessUrl(setCode, setNumber, 'pt') : null,
     limitlessUrl(setCode, setNumber, 'en'),
     tcgdexUrl(setCode, setNumber, lang),

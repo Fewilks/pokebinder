@@ -7,11 +7,11 @@ import type { CardCategory, CardLanguage } from '../types/binder';
 import {
   findSet,
   limitlessUrl,
-  proxiedPtcgIoUrl,
-  ptcgIoUrl,
+  pocketLimitlessUrl,
   SET_SYNC_TABLE,
   stripLeadingZeros,
   tcgdexUrl,
+  wrapPtcgIoProxy,
 } from './setSync';
 import {
   mapRarityToTcgdexEn,
@@ -68,6 +68,41 @@ export interface TcgdexCardDetail {
     name: string;
     cardCount?: { official?: number; total?: number };
   };
+  variants_detailed?: Array<{
+    type?: string;
+    size?: string;
+    thirdParty?: {
+      tcgplayer?: number;
+      cardmarket?: number;
+    };
+  }>;
+  pricing?: {
+    tcgplayer?: Record<string, { productId?: number } | undefined>;
+  };
+}
+
+export function extractTcgplayerProductId(
+  detail: TcgdexCardDetail | null | undefined,
+): number | null {
+  if (!detail) return null;
+  if (Array.isArray(detail.variants_detailed)) {
+    for (const v of detail.variants_detailed) {
+      const id = v?.thirdParty?.tcgplayer;
+      if (typeof id === 'number' && Number.isFinite(id) && id > 0) {
+        return id;
+      }
+    }
+  }
+  const pricingTcg = detail.pricing?.tcgplayer;
+  if (pricingTcg && typeof pricingTcg === 'object') {
+    for (const val of Object.values(pricingTcg)) {
+      const id = val?.productId;
+      if (typeof id === 'number' && Number.isFinite(id) && id > 0) {
+        return id;
+      }
+    }
+  }
+  return null;
 }
 
 export interface GithubCardMeta {
@@ -177,7 +212,7 @@ const memCatalogSearchCache = new Map<
 >();
 
 const LS_PREFIX = 'tcgdex:v3:';
-const LS_SET_PREFIX = 'tcgdex:set:v4:';
+const LS_SET_PREFIX = 'tcgdex:set:v5:';
 const LS_TTL_MS = 1000 * 60 * 60 * 24 * 7; // 7 dias
 
 function loadFromLS<T>(fullKey: string): T | null {
@@ -389,14 +424,14 @@ async function fetchGithubSetAsTcgdex(setId: string): Promise<TcgdexSetDetail | 
   }
 
   const cards: TcgdexCardBrief[] = Array.from(uniqueById.values()).map((c) => {
-    const large = c.images?.large || ptcgIoUrl(ptcgSetId, c.number, true) || '';
-    const small = c.images?.small || ptcgIoUrl(ptcgSetId, c.number, false) || large;
+    const rawLarge = c.images?.large || `https://images.pokemontcg.io/${ptcgSetId}/${stripLeadingZeros(c.number)}_hires.png`;
+    const rawSmall = c.images?.small || `https://images.pokemontcg.io/${ptcgSetId}/${stripLeadingZeros(c.number)}.png`;
     return {
       id: c.id,
       localId: c.number,
       name: c.name,
-      directLargeImage: large,
-      directSmallImage: small,
+      directLargeImage: wrapPtcgIoProxy(rawLarge),
+      directSmallImage: wrapPtcgIoProxy(rawSmall),
       rarity: pickBestRarity(c.rarity, undefined, c.supertype, c.name),
       supertype: c.supertype,
       artist: c.artist,
@@ -507,23 +542,23 @@ export async function fetchTcgdexSet(
               const directLarge =
                 c.directLargeImage ||
                 (!c.image
-                  ? match?.images?.large ||
-                    limitlessUrl(mapped?.tpci || setId, c.localId, preferLang) ||
-                    limitlessUrl(mapped?.tpci || setId, c.localId, 'en') ||
-                    tcgdexUrl(mapped?.tpci || setId, c.localId, 'en') ||
-                    proxiedPtcgIoUrl(mapped?.ptcgIo || setId, c.localId, true) ||
+                  ? (match?.images?.large ? wrapPtcgIoProxy(match.images.large) : null) ||
+                    pocketLimitlessUrl(setId, c.localId) ||
+                    (mapped?.tpci ? limitlessUrl(mapped.tpci, c.localId, preferLang) : null) ||
+                    (mapped?.tpci ? limitlessUrl(mapped.tpci, c.localId, 'en') : null) ||
                     undefined
                   : undefined);
               const directSmall =
                 c.directSmallImage ||
                 (!c.image
-                  ? match?.images?.small ||
-                    limitlessUrl(mapped?.tpci || setId, c.localId, preferLang) ||
-                    limitlessUrl(mapped?.tpci || setId, c.localId, 'en') ||
-                    tcgdexUrl(mapped?.tpci || setId, c.localId, 'en') ||
-                    proxiedPtcgIoUrl(mapped?.ptcgIo || setId, c.localId, false) ||
+                  ? (match?.images?.small ? wrapPtcgIoProxy(match.images.small) : null) ||
+                    pocketLimitlessUrl(setId, c.localId) ||
+                    (mapped?.tpci ? limitlessUrl(mapped.tpci, c.localId, preferLang) : null) ||
+                    (mapped?.tpci ? limitlessUrl(mapped.tpci, c.localId, 'en') : null) ||
                     undefined
                   : undefined);
+              // Keep tcgdexUrl unused warning away when set has no verified Limitless code
+              void tcgdexUrl;
 
               return {
                 ...c,
@@ -597,8 +632,12 @@ export async function fetchTcgdexCardDetail(
       const primary = await fetchRawCardDetail(cardId, lang);
 
       let merged = primary;
-      // Fallback to EN detail if localized detail is missing, lacks valid rarity, or lacks image
-      if (lang !== 'en' && (!primary || !sanitizeRawRarity(primary.rarity) || !primary.image)) {
+      // Fallback to EN detail if localized detail is missing, lacks valid rarity, lacks image, or lacks TCGplayer ID
+      const primaryTcgpId = extractTcgplayerProductId(primary);
+      if (
+        lang !== 'en' &&
+        (!primary || !sanitizeRawRarity(primary.rarity) || (!primary.image && !primaryTcgpId))
+      ) {
         const enDetail = await fetchRawCardDetail(cardId, 'en');
         if (enDetail) {
           merged = primary
@@ -606,6 +645,10 @@ export async function fetchTcgdexCardDetail(
                 ...enDetail,
                 ...primary,
                 image: primary.image || enDetail.image,
+                variants_detailed:
+                  primaryTcgpId ? primary.variants_detailed : enDetail.variants_detailed ?? primary.variants_detailed,
+                pricing:
+                  primaryTcgpId ? primary.pricing : enDetail.pricing ?? primary.pricing,
                 rarity: pickBestRarity(
                   primary.rarity,
                   enDetail.rarity,

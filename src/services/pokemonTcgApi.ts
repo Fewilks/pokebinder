@@ -9,15 +9,19 @@ import {
   buildImageHierarchy,
   findSet,
   limitlessUrl,
+  pocketLimitlessUrl,
   PRIORITY_TCGDEX_SETS,
   proxiedPtcgIoUrl,
   PT_BR_CARD_ALIASES,
   ptcgIoUrl,
   stripLeadingZeros,
   tcgdexUrl,
+  tcgplayerCdnUrls,
+  wrapPtcgIoProxy,
 } from './setSync';
 import {
   clearTcgdexCache,
+  extractTcgplayerProductId,
   fetchGithubSetMetadataMap,
   fetchTcgdexCardDetail,
   fetchTcgdexRarities,
@@ -34,7 +38,7 @@ import {
 } from './tcgdexRuntime';
 import { formatRarityLabel, pickBestRarity } from './rarityUtils';
 
-const CACHE_STORAGE_KEY = 'pokevault_tcg_card_cache_v7';
+const CACHE_STORAGE_KEY = 'pokevault_tcg_card_cache_v8';
 const CACHE_TTL_MS = 1000 * 60 * 60 * 24 * 14; // 14 days
 
 const memoryCache = new Map<string, CachedCardEntry>();
@@ -52,6 +56,7 @@ function ensureCacheLoaded(): void {
     localStorage.removeItem('pokevault_tcg_card_cache_v4');
     localStorage.removeItem('pokevault_tcg_card_cache_v5');
     localStorage.removeItem('pokevault_tcg_card_cache_v6');
+    localStorage.removeItem('pokevault_tcg_card_cache_v7');
     const raw = localStorage.getItem(CACHE_STORAGE_KEY);
     if (!raw) return;
     const parsed = JSON.parse(raw) as Record<string, CachedCardEntry>;
@@ -96,6 +101,7 @@ export function clearCardCache(): void {
     localStorage.removeItem('pokevault_tcg_card_cache_v4');
     localStorage.removeItem('pokevault_tcg_card_cache_v5');
     localStorage.removeItem('pokevault_tcg_card_cache_v6');
+    localStorage.removeItem('pokevault_tcg_card_cache_v7');
     localStorage.removeItem(CACHE_STORAGE_KEY);
   } catch {
     // ignore
@@ -207,8 +213,10 @@ function enrichCardHdImages(
   card: PokemonCardData,
   lang: CardLanguage = 'en',
 ): PokemonCardData {
-  const large = card.images.large || card.images.small;
-  const small = card.images.small || card.images.large;
+  // Always proxy images.pokemontcg.io URLs so HTTP 404 card-back PNGs trigger <img onError>
+  const large = wrapPtcgIoProxy(card.images.large || card.images.small);
+  const small = wrapPtcgIoProxy(card.images.small || card.images.large);
+  const wrappedExtras = (card.fallbackImages ?? []).map((u) => wrapPtcgIoProxy(u));
   const resolvedRarity = formatRarityLabel(
     pickBestRarity(card.rarity, undefined, card.supertype, card.name),
     lang,
@@ -222,7 +230,7 @@ function enrichCardHdImages(
       large,
       small,
       card.nationalPokedexNumbers,
-      card.fallbackImages ?? [],
+      wrappedExtras,
       card.set?.id,
       card.number,
       lang,
@@ -370,12 +378,16 @@ async function mapTcgdexCardToPokemonData(
   enrichDetail = true,
   ghMetaMap?: Map<string, GithubCardMeta> | null,
 ): Promise<PokemonCardData | null> {
+  const hasNativeImage = Boolean(brief.image);
   const hasDirectImage = Boolean(brief.directLargeImage || brief.directSmallImage);
-  const needsDetail = enrichDetail && (!hasDirectImage || !brief.rarity);
+  // Always fetch TCGdex detail when native image is missing so we can extract thirdParty.tcgplayer CDN artwork
+  const needsDetail = enrichDetail && (!hasNativeImage || !hasDirectImage || !brief.rarity);
   const detail = needsDetail ? await fetchTcgdexCardDetail(brief.id, lang) : null;
   const resolvedSetId = detail?.set?.id || setMeta?.id || extractSetIdFromBrief(brief);
   const mapped = findSet(resolvedSetId);
   const baseImage = detail?.image || brief.image;
+  const tcgpId = extractTcgplayerProductId(detail);
+  const tcgpCdn = tcgpId ? tcgplayerCdnUrls(tcgpId) : null;
 
   const ghMap =
     ghMetaMap !== undefined
@@ -393,21 +405,30 @@ async function mapTcgdexCardToPokemonData(
   if (baseImage) {
     extraFallbacks.push(`${baseImage}/high.png`);
   }
+  if (tcgpCdn) {
+    extraFallbacks.push(tcgpCdn.large);
+    extraFallbacks.push(tcgpCdn.small);
+  }
 
-  // Fallback for sets without TCGdex image property (e.g. mep, sve, mee, or classic promos)
+  // Fallback for ALL promo, classic, sub-set & energy cards without TCGdex image property
   if (!large) {
     const preferLang: 'pt' | 'en' = lang === 'pt' ? 'pt' : 'en';
-    const limPref = limitlessUrl(mapped?.tpci || resolvedSetId, localId, preferLang);
-    const limEn = limitlessUrl(mapped?.tpci || resolvedSetId, localId, 'en');
-    const tcgdexEn = tcgdexUrl(mapped?.tpci || resolvedSetId, localId, 'en');
-    const ptcgHi = ghMatch?.images?.large || proxiedPtcgIoUrl(mapped?.ptcgIo || resolvedSetId, localId, true);
-    const ptcgLo = ghMatch?.images?.small || proxiedPtcgIoUrl(mapped?.ptcgIo || resolvedSetId, localId, false);
+    const pocketUrl = pocketLimitlessUrl(resolvedSetId, localId);
+    const limPref = mapped?.tpci ? limitlessUrl(mapped.tpci, localId, preferLang) : null;
+    const limEn = mapped?.tpci ? limitlessUrl(mapped.tpci, localId, 'en') : null;
+    const tcgdexEn = tcgdexUrl(mapped?.tcgdexSet || resolvedSetId, localId, 'en');
+    const ghLarge = ghMatch?.images?.large ? wrapPtcgIoProxy(ghMatch.images.large) : null;
+    const ghSmall = ghMatch?.images?.small ? wrapPtcgIoProxy(ghMatch.images.small) : null;
+    const ptcgHi = ghLarge || proxiedPtcgIoUrl(mapped?.ptcgIo || resolvedSetId, localId, true);
+    const ptcgLo = ghSmall || proxiedPtcgIoUrl(mapped?.ptcgIo || resolvedSetId, localId, false);
 
-    large = ghMatch?.images?.large || limPref || limEn || tcgdexEn || ptcgHi || '';
-    small = ghMatch?.images?.small || limPref || limEn || tcgdexEn || ptcgLo || large;
+    // Order: verified Limitless (PT/EN) -> Pocket -> TCGplayer exact product artwork -> GitHub/pokemontcg.io proxied -> TCGdex EN
+    large = pocketUrl || limPref || limEn || tcgpCdn?.large || ghLarge || tcgdexEn || ptcgHi || '';
+    small = pocketUrl || limPref || limEn || tcgpCdn?.small || ghSmall || tcgdexEn || ptcgLo || large;
     if (limEn) extraFallbacks.push(limEn);
     if (tcgdexEn) extraFallbacks.push(tcgdexEn);
     if (ptcgHi) extraFallbacks.push(ptcgHi);
+    if (ptcgLo) extraFallbacks.push(ptcgLo);
   }
 
   if (!large) return null;
@@ -814,7 +835,8 @@ export async function searchCardsCatalog(
     sliced.map(async (brief, index) => {
       const derivedSet = setInfo?.id || extractSetIdFromBrief(brief) || setId;
       const ghMap = derivedSet ? ghMaps.get(derivedSet.toLowerCase()) ?? null : null;
-      const needsDetail = !brief.rarity || index < 16;
+      // Fetch detail for ALL cards missing native TCGdex image so promo/classic/special sets get exact TCGplayer artwork
+      const needsDetail = !brief.rarity || !brief.image || index < 16;
 
       const card = await mapTcgdexCardToPokemonData(
         brief,
@@ -838,9 +860,10 @@ export async function searchCardsCatalog(
         ghMap?.get(stripLeadingZeros(brief.localId).toLowerCase());
       const preferLang: 'pt' | 'en' = lang === 'pt' ? 'pt' : 'en';
       const fallbackUrl =
-        ghMatch?.images?.large ||
-        limitlessUrl(fallbackSet, brief.localId, preferLang) ||
-        limitlessUrl(fallbackSet, brief.localId, 'en') ||
+        (ghMatch?.images?.large ? wrapPtcgIoProxy(ghMatch.images.large) : null) ||
+        pocketLimitlessUrl(fallbackSet, brief.localId) ||
+        (mapped?.tpci ? limitlessUrl(mapped.tpci, brief.localId, preferLang) : null) ||
+        (mapped?.tpci ? limitlessUrl(mapped.tpci, brief.localId, 'en') : null) ||
         tcgdexUrl(fallbackSet, brief.localId, 'en') ||
         proxiedPtcgIoUrl(fallbackSet, brief.localId, true) ||
         '';

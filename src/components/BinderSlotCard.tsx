@@ -13,9 +13,11 @@ import {
 import type {
   BinderFilter,
   BinderSlot,
+  CardBorderTheme,
   CardFetchStatus,
   PokemonCardData,
 } from '../types/binder';
+import { getRarityShineTier } from '../services/rarityUtils';
 
 export interface SlotRenderState {
   status: CardFetchStatus;
@@ -29,6 +31,7 @@ interface BinderSlotCardProps {
   slotsPerPage?: number;
   slotState: SlotRenderState;
   filter: BinderFilter;
+  cardBorder?: CardBorderTheme;
   isDragging: boolean;
   isDragOver: boolean;
   onDragStart: (globalIndex: number, e: React.DragEvent<HTMLDivElement>) => void;
@@ -50,6 +53,7 @@ export const BinderSlotCard: React.FC<BinderSlotCardProps> = ({
   slotsPerPage = 9,
   slotState,
   filter,
+  cardBorder = 'default',
   isDragging,
   isDragOver,
   onDragStart,
@@ -160,46 +164,71 @@ export const BinderSlotCard: React.FC<BinderSlotCardProps> = ({
         slotState.status === 'success' &&
         slotState.card &&
         currentImageSrc &&
-        !allImagesFailed && (
-          <div
-            onClick={() => onInspectCard(slotState.card!, slot, globalIndex)}
-            className="relative h-full w-full rounded-xl overflow-hidden cursor-pointer active:cursor-grabbing bg-slate-100 dark:bg-[#131823]"
-          >
-            {isPokedexArtwork ? (
-              <div className="w-full h-full flex flex-col justify-between p-3 bg-gradient-to-b from-slate-100 via-slate-50 to-slate-200 dark:from-[#1D2436] dark:via-[#141926] dark:to-[#0D1018]">
-                <div className="flex items-center justify-between text-[10px] font-mono text-slate-600 dark:text-slate-400">
-                  <span className="truncate">{slotState.card.name}</span>
-                  <span className="tabular-nums">#{slotState.card.number}</span>
-                </div>
-                <img
-                  src={currentImageSrc}
-                  alt={slotState.card.name}
-                  referrerPolicy="no-referrer"
-                  draggable={false}
-                  onError={() => setImageAttemptIdx((idx) => idx + 1)}
-                  className={`w-full flex-1 object-contain my-1 transition-all duration-200 ${
-                    isMissing ? 'card-missing-bw opacity-75' : 'group-hover:scale-105'
-                  }`}
-                />
-                <div className="text-[10px] font-mono text-amber-700 dark:text-amber-300/80 text-center truncate">
-                  {slotState.card.set.name}
-                </div>
+        !allImagesFailed && (() => {
+          const shineTier = isMissing ? 'none' : getRarityShineTier(slotState.card.rarity);
+          const shineClass =
+            shineTier === 'holo'
+              ? 'card-shine-holo'
+              : shineTier === 'rare'
+              ? 'card-shine-rare'
+              : '';
+          const borderFrameClass =
+            cardBorder === 'yellow'
+              ? 'p-[3.5px] sm:p-[4.5px] bg-gradient-to-br from-[#FDE047] via-[#EAB308] to-[#CA8A04]'
+              : cardBorder === 'gray'
+              ? 'p-[3.5px] sm:p-[4.5px] bg-gradient-to-br from-[#E2E8F0] via-[#94A3B8] to-[#64748B]'
+              : 'bg-slate-100 dark:bg-[#131823]';
+
+          return (
+            <div
+              onClick={() => onInspectCard(slotState.card!, slot, globalIndex)}
+              className={`relative h-full w-full rounded-xl overflow-hidden cursor-pointer active:cursor-grabbing ${borderFrameClass}`}
+            >
+              <div
+                className={`relative w-full h-full overflow-hidden ${
+                  cardBorder !== 'default' ? 'rounded-[7px]' : 'rounded-xl'
+                } ${shineClass}`}
+              >
+                {isPokedexArtwork ? (
+                  <div className="w-full h-full flex flex-col justify-between p-3 bg-gradient-to-b from-slate-100 via-slate-50 to-slate-200 dark:from-[#1D2436] dark:via-[#141926] dark:to-[#0D1018]">
+                    <div className="flex items-center justify-between text-[10px] font-mono text-slate-600 dark:text-slate-400">
+                      <span className="truncate">{slotState.card.name}</span>
+                      <span className="tabular-nums">#{slotState.card.number}</span>
+                    </div>
+                    <img
+                      src={currentImageSrc}
+                      alt={slotState.card.name}
+                      referrerPolicy="no-referrer"
+                      draggable={false}
+                      onError={() => setImageAttemptIdx((idx) => idx + 1)}
+                      className={`w-full flex-1 object-contain my-1 transition-all duration-200 ${
+                        isMissing ? 'card-missing-bw opacity-75' : 'group-hover:scale-105'
+                      }`}
+                    />
+                    <div className="text-[10px] font-mono text-amber-700 dark:text-amber-300/80 text-center truncate">
+                      {slotState.card.set.name}
+                    </div>
+                  </div>
+                ) : (
+                  <img
+                    src={currentImageSrc}
+                    alt={`${slotState.card.name} (${slotState.card.set.name} #${slotState.card.number})`}
+                    referrerPolicy="no-referrer"
+                    loading="lazy"
+                    draggable={false}
+                    onError={() => setImageAttemptIdx((idx) => idx + 1)}
+                    className={`w-full h-full object-cover transition-all duration-200 ${
+                      cardBorder !== 'default'
+                        ? isMissing
+                          ? 'card-missing-bw opacity-75 scale-[1.03]'
+                          : 'scale-[1.03] group-hover:scale-[1.05]'
+                        : isMissing
+                        ? 'card-missing-bw opacity-75'
+                        : 'group-hover:scale-[1.02]'
+                    }`}
+                  />
+                )}
               </div>
-            ) : (
-              <img
-                src={currentImageSrc}
-                alt={`${slotState.card.name} (${slotState.card.set.name} #${slotState.card.number})`}
-                referrerPolicy="no-referrer"
-                loading="lazy"
-                draggable={false}
-                onError={() => setImageAttemptIdx((idx) => idx + 1)}
-                className={`w-full h-full object-cover transition-all duration-200 ${
-                  isMissing
-                    ? 'card-missing-bw opacity-75'
-                    : 'group-hover:scale-[1.02]'
-                }`}
-              />
-            )}
 
             {/* Top-Left Drag Handle Hint (hover only) */}
             <div className="pointer-events-none absolute top-2 left-2 z-20 opacity-0 group-hover:opacity-100 transition-opacity bg-black/75 backdrop-blur-sm rounded p-1 border border-white/15">
@@ -273,8 +302,9 @@ export const BinderSlotCard: React.FC<BinderSlotCardProps> = ({
                 )}
               </button>
             </div>
-          </div>
-        )}
+            </div>
+          );
+        })()}
 
       {/* Not Found / Error / All Image Sources Failed Fallback */}
       {!isEmpty &&

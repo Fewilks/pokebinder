@@ -9,14 +9,16 @@ import {
   Trash2,
   X,
 } from 'lucide-react';
-import type { BinderSlot, PokemonCardData } from '../types/binder';
+import type { BinderSlot, CardBorderTheme, PokemonCardData } from '../types/binder';
 import { getMissingCardMarketplaceLinks } from '../utils/marketplaceLinks';
+import { getRarityShineTier } from '../services/rarityUtils';
 
 interface CardInspectModalProps {
   card: PokemonCardData | null;
   slot: BinderSlot | null;
   globalIndex: number | null;
   totalPages?: number;
+  cardBorder?: CardBorderTheme;
   onClose: () => void;
   onToggleMissing: (index: number) => void;
   onMoveToTray?: (index: number) => void;
@@ -30,6 +32,7 @@ export const CardInspectModal: React.FC<CardInspectModalProps> = ({
   slot,
   globalIndex,
   totalPages = 1,
+  cardBorder = 'default',
   onClose,
   onToggleMissing,
   onMoveToTray,
@@ -89,17 +92,45 @@ export const CardInspectModal: React.FC<CardInspectModalProps> = ({
       >
         {/* High-res Card Image */}
         <div className="bg-slate-100 dark:bg-[#0B0D12] p-4 sm:p-6 flex items-center justify-center">
-          {activeSrc ? (
-            <img
-              src={activeSrc}
-              alt={card.name}
-              referrerPolicy="no-referrer"
-              onError={() => setImgIdx((i) => i + 1)}
-              className={`w-full max-w-[190px] sm:max-w-[260px] aspect-[2.5/3.5] object-contain rounded-xl shadow-2xl ${
-                slot?.isMissing ? 'card-missing-bw opacity-75' : ''
-              }`}
-            />
-          ) : (
+          {activeSrc ? (() => {
+            const shineTier = slot?.isMissing ? 'none' : getRarityShineTier(card.rarity);
+            const shineClass =
+              shineTier === 'holo'
+                ? 'card-shine-holo'
+                : shineTier === 'rare'
+                ? 'card-shine-rare'
+                : '';
+            const borderFrameClass =
+              cardBorder === 'yellow'
+                ? 'p-[5px] bg-gradient-to-br from-[#FDE047] via-[#EAB308] to-[#CA8A04]'
+                : cardBorder === 'gray'
+                ? 'p-[5px] bg-gradient-to-br from-[#E2E8F0] via-[#94A3B8] to-[#64748B]'
+                : '';
+
+            return (
+              <div
+                className={`w-full max-w-[190px] sm:max-w-[260px] aspect-[2.5/3.5] rounded-xl overflow-hidden shadow-2xl ${borderFrameClass}`}
+              >
+                <div
+                  className={`relative w-full h-full overflow-hidden ${
+                    cardBorder !== 'default' ? 'rounded-[8px]' : 'rounded-xl'
+                  } ${shineClass}`}
+                >
+                  <img
+                    src={activeSrc}
+                    alt={card.name}
+                    referrerPolicy="no-referrer"
+                    onError={() => setImgIdx((i) => i + 1)}
+                    className={`w-full h-full ${
+                      card.source === 'pokedex' ? 'object-contain' : 'object-cover'
+                    } ${cardBorder !== 'default' ? 'scale-[1.03]' : ''} ${
+                      slot?.isMissing ? 'card-missing-bw opacity-75' : ''
+                    }`}
+                  />
+                </div>
+              </div>
+            );
+          })() : (
             <div className="w-full max-w-[190px] sm:max-w-[260px] aspect-[2.5/3.5] rounded-xl bg-slate-200 dark:bg-[#171C28] border border-slate-300 dark:border-white/10 flex items-center justify-center text-xs text-slate-600 dark:text-slate-400">
               {card.name}
             </div>

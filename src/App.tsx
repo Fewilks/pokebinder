@@ -1,6 +1,5 @@
 import React from 'react';
 import {
-  Camera,
   Cloud,
   FolderPlus,
   Layers,
@@ -13,10 +12,12 @@ import {
 } from 'lucide-react';
 import { onAuthStateChanged, type User } from 'firebase/auth';
 import type {
+  BinderCustomization,
   BinderFilter,
   BinderGridSize,
   BinderRecord,
   BinderSlot,
+  CardBorderTheme,
   CardLanguage,
   PokemonCardData,
   ThemeMode,
@@ -33,9 +34,12 @@ import {
 import {
   BINDER_GRID_CONFIGS,
   BINDER_GRID_SIZE_LIST,
+  type BinderCustomizationMap,
   createBinderRecord,
+  loadBinderCustomizations,
   loadBindersState,
   loadTrayState,
+  saveBinderCustomizations,
   saveBindersState,
   saveTrayState,
 } from './utils/binderStorage';
@@ -50,7 +54,6 @@ import {
 import { ListEditorSidebar } from './components/ListEditorSidebar';
 import { BinderGrid } from './components/BinderGrid';
 import type { SlotRenderState } from './components/BinderSlotCard';
-import { ScannerModal } from './components/ScannerModal';
 import { CardInspectModal } from './components/CardInspectModal';
 import { BinderManagerModal, type BinderModalState } from './components/BinderManagerModal';
 import { CardTrayBar } from './components/CardTrayBar';
@@ -158,7 +161,10 @@ export default function App() {
   const [extraEmptyPages, setExtraEmptyPages] = React.useState(0);
   const [filter, setFilter] = React.useState<BinderFilter>('all');
   const [mobilePanel, setMobilePanel] = React.useState<'binder' | 'editor' | 'search'>('binder');
-  const [isScannerOpen, setIsScannerOpen] = React.useState(false);
+  const [isCoverOpen, setIsCoverOpen] = React.useState(false);
+  const [customizations, setCustomizations] = React.useState<BinderCustomizationMap>(() =>
+    loadBinderCustomizations(),
+  );
   const [isFullPageOpen, setIsFullPageOpen] = React.useState(false);
   const [isMissingLinksOpen, setIsMissingLinksOpen] = React.useState(false);
   const [isAuthModalOpen, setIsAuthModalOpen] = React.useState(false);
@@ -218,6 +224,26 @@ export default function App() {
   React.useEffect(() => {
     saveTrayState(trayCards);
   }, [trayCards]);
+
+  React.useEffect(() => {
+    saveBinderCustomizations(customizations);
+  }, [customizations]);
+
+  const activeCustomization = customizations[activeBinder.id] ?? {};
+  const activeBorderTheme: CardBorderTheme = activeCustomization.borderTheme ?? 'default';
+
+  const updateBinderCustomization = React.useCallback(
+    (binderId: string, patch: BinderCustomization) => {
+      setCustomizations((prev) => ({
+        ...prev,
+        [binderId]: {
+          ...prev[binderId],
+          ...patch,
+        },
+      }));
+    },
+    [],
+  );
 
   // Auth Readiness Gate
   React.useEffect(() => {
@@ -994,6 +1020,7 @@ export default function App() {
     setCurrentPage(0);
     setExtraEmptyPages(0);
     setFilter('all');
+    setIsCoverOpen(false);
     setIsSyncing(false);
   };
 
@@ -1002,6 +1029,8 @@ export default function App() {
     size: BinderGridSize;
     language: CardLanguage;
     startWithSample: boolean;
+    coverImage?: string;
+    borderTheme?: CardBorderTheme;
   }) => {
     const initialText = params.startWithSample ? DEFAULT_BINDER_TEXT : '';
     const newBinder = createBinderRecord({
@@ -1016,20 +1045,35 @@ export default function App() {
     }
     skipNextDebounceRef.current = true;
     setBinders((prev) => [...prev, newBinder]);
+    if (params.coverImage || (params.borderTheme && params.borderTheme !== 'default')) {
+      updateBinderCustomization(newBinder.id, {
+        coverImage: params.coverImage,
+        borderTheme: params.borderTheme ?? 'default',
+      });
+    }
     setActiveBinderId(newBinder.id);
     setSlots(parseBinderText(initialText));
     setCurrentPage(0);
     setExtraEmptyPages(0);
     setFilter('all');
+    setIsCoverOpen(Boolean(params.coverImage));
     setIsSyncing(false);
   };
 
-  const handleRenameBinder = (binderId: string, name: string, size: BinderGridSize) => {
+  const handleRenameBinder = (
+    binderId: string,
+    name: string,
+    size: BinderGridSize,
+    customization?: BinderCustomization,
+  ) => {
     setBinders((prev) =>
       prev.map((b) =>
         b.id === binderId ? { ...b, name, size, updatedAt: Date.now() } : b,
       ),
     );
+    if (customization) {
+      updateBinderCustomization(binderId, customization);
+    }
     if (binderId === activeBinder.id) {
       setExtraEmptyPages(0);
     }
@@ -1048,8 +1092,15 @@ export default function App() {
       setCurrentPage(0);
       setExtraEmptyPages(0);
       setFilter('all');
+      setIsCoverOpen(false);
     }
     setBinders(remaining);
+    setCustomizations((prev) => {
+      if (!prev[binderId]) return prev;
+      const next = { ...prev };
+      delete next[binderId];
+      return next;
+    });
 
     if (currentUser && knownCloudBinderIdsRef.current.has(binderId)) {
       knownCloudBinderIdsRef.current.delete(binderId);
@@ -1182,50 +1233,7 @@ export default function App() {
     setCurrentPage(targetPage);
   };
 
-  const handleAppendScannedLines = (lines: string[]) => {
-    const block = lines.join('\n');
-    const nextText = editorText.trim() ? `${editorText.trim()}\n${block}` : block;
-    const parsed = parseBinderText(nextText);
-    skipNextDebounceRef.current = true;
-    setEditorText(nextText);
-    setSlots(parsed);
-    const targetPage = Math.max(0, Math.ceil(parsed.length / slotsPerPage) - 1);
-    setCurrentPage(targetPage);
-  };
 
-  const handleReplaceCurrentPage = (lines: string[]) => {
-    const startIdx = currentPage * slotsPerPage;
-    const nextSlots = [...slots];
-    const minRequired = startIdx + lines.length;
-    while (nextSlots.length < minRequired) {
-      nextSlots.push({
-        uid: `slot-fill-${nextSlots.length}`,
-        kind: 'empty',
-        rawLine: 'VAZIO',
-        cacheKey: '',
-        isMissing: false,
-      });
-    }
-
-    const scannedParsed = lines.map((line, offset) => {
-      const p = parseBinderText(line);
-      return (
-        p[0] ?? {
-          uid: `slot-scan-${startIdx + offset}`,
-          kind: 'empty' as const,
-          rawLine: 'VAZIO',
-          cacheKey: '',
-          isMissing: false,
-        }
-      );
-    });
-
-    for (let i = 0; i < scannedParsed.length; i++) {
-      nextSlots[startIdx + i] = scannedParsed[i];
-    }
-
-    commitSlotsUpdate(nextSlots);
-  };
 
   const openSearchPanel = () => {
     setSidebarTab('search');
@@ -1408,16 +1416,6 @@ export default function App() {
               </>
             )}
           </button>
-
-          <button
-            type="button"
-            onClick={() => setIsScannerOpen(true)}
-            className="inline-flex items-center gap-2 px-3 sm:px-4 py-2 rounded-lg bg-amber-400 hover:bg-amber-300 text-slate-950 text-xs sm:text-sm font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer"
-          >
-            <Camera className="w-4 h-4 shrink-0" />
-            <span className="hidden sm:inline">Escanear Foto (Beta)</span>
-            <span className="sm:hidden">Escanear</span>
-          </button>
         </div>
       </header>
 
@@ -1564,32 +1562,69 @@ export default function App() {
                 )}
               </div>
 
-              {/* Grid Size Quick Switcher */}
-              <div className="flex flex-wrap items-center gap-2 shrink-0">
-                <span className="text-xs text-slate-500 dark:text-slate-400 whitespace-nowrap">Grade:</span>
-                <div
-                  className="inline-flex items-center p-0.5 rounded-lg bg-slate-100 dark:bg-[#0B0D12] border border-slate-200 dark:border-white/10"
-                  role="group"
-                  aria-label="Tamanho da página da binder"
-                >
-                  {BINDER_GRID_SIZE_LIST.map((cfg) => {
-                    const isActive = gridSize === cfg.id;
-                    return (
-                      <button
-                        key={cfg.id}
-                        type="button"
-                        onClick={() => handleChangeGridSize(cfg.id)}
-                        title={cfg.description}
-                        className={`px-2 sm:px-2.5 py-1 rounded-md font-mono text-xs transition-colors whitespace-nowrap cursor-pointer ${
-                          isActive
-                            ? 'bg-white dark:bg-[#1D2333] text-amber-700 dark:text-amber-300 font-semibold border border-amber-500/40 dark:border-amber-400/30 shadow-xs dark:shadow-none'
-                            : 'text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
-                        }`}
-                      >
-                        {cfg.label}
-                      </button>
-                    );
-                  })}
+              {/* Grid Size & Card Border Quick Switchers */}
+              <div className="flex flex-wrap items-center gap-3 shrink-0">
+                <div className="flex items-center gap-2">
+                  <span className="text-xs text-slate-500 dark:text-slate-400 whitespace-nowrap">Borda:</span>
+                  <div
+                    className="inline-flex items-center p-0.5 rounded-lg bg-slate-100 dark:bg-[#0B0D12] border border-slate-200 dark:border-white/10"
+                    role="group"
+                    aria-label="Cor da borda das cartas"
+                  >
+                    {[
+                      { id: 'default' as const, label: 'Orig', title: 'Borda original da carta', dot: null },
+                      { id: 'yellow' as const, label: 'Amarela', title: 'Borda amarela clássica', dot: 'bg-yellow-400' },
+                      { id: 'gray' as const, label: 'Cinza', title: 'Borda cinza prateada', dot: 'bg-slate-400' },
+                    ].map((opt) => {
+                      const isActive = activeBorderTheme === opt.id;
+                      return (
+                        <button
+                          key={opt.id}
+                          type="button"
+                          onClick={() =>
+                            updateBinderCustomization(activeBinder.id, { borderTheme: opt.id })
+                          }
+                          title={opt.title}
+                          className={`inline-flex items-center gap-1 px-2 py-1 rounded-md text-[11px] font-medium transition-colors whitespace-nowrap cursor-pointer ${
+                            isActive
+                              ? 'bg-white dark:bg-[#1D2333] text-slate-900 dark:text-white font-semibold border border-amber-500/40 dark:border-amber-400/30 shadow-xs dark:shadow-none'
+                              : 'text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
+                          }`}
+                        >
+                          {opt.dot && <span className={`w-2 h-2 rounded-full ${opt.dot}`} />}
+                          <span>{opt.label}</span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                <div className="flex items-center gap-2">
+                  <span className="text-xs text-slate-500 dark:text-slate-400 whitespace-nowrap">Grade:</span>
+                  <div
+                    className="inline-flex items-center p-0.5 rounded-lg bg-slate-100 dark:bg-[#0B0D12] border border-slate-200 dark:border-white/10"
+                    role="group"
+                    aria-label="Tamanho da página da binder"
+                  >
+                    {BINDER_GRID_SIZE_LIST.map((cfg) => {
+                      const isActive = gridSize === cfg.id;
+                      return (
+                        <button
+                          key={cfg.id}
+                          type="button"
+                          onClick={() => handleChangeGridSize(cfg.id)}
+                          title={cfg.description}
+                          className={`px-2 sm:px-2.5 py-1 rounded-md font-mono text-xs transition-colors whitespace-nowrap cursor-pointer ${
+                            isActive
+                              ? 'bg-white dark:bg-[#1D2333] text-amber-700 dark:text-amber-300 font-semibold border border-amber-500/40 dark:border-amber-400/30 shadow-xs dark:shadow-none'
+                              : 'text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
+                          }`}
+                        >
+                          {cfg.label}
+                        </button>
+                      );
+                    })}
+                  </div>
                 </div>
               </div>
             </div>
@@ -1700,7 +1735,7 @@ export default function App() {
           {totalCards === 0 && (
             <div className="w-full max-w-[920px] mb-4 px-4 py-2.5 rounded-xl bg-amber-400/15 dark:bg-amber-400/8 border border-amber-500/30 dark:border-amber-400/20 flex flex-wrap items-center justify-between gap-2 text-xs">
               <span className="text-slate-700 dark:text-slate-300">
-                Esta pasta está vazia — busque cartas ao lado, cole sua lista em texto ou escaneie uma foto.
+                Esta pasta está vazia — busque cartas ao lado ou cole sua lista em texto.
               </span>
               <div className="flex items-center gap-2 shrink-0">
                 <button
@@ -1731,8 +1766,18 @@ export default function App() {
           />
 
           <BinderGrid
+            binderName={activeBinder.name}
+            totalCards={totalCards}
+            ownedCards={ownedCards}
             slots={slots}
             gridSize={gridSize}
+            cardBorder={activeBorderTheme}
+            coverImage={activeCustomization.coverImage}
+            isCoverOpen={isCoverOpen}
+            onToggleCover={setIsCoverOpen}
+            onUpdateCover={(dataUrl) =>
+              updateBinderCustomization(activeBinder.id, { coverImage: dataUrl })
+            }
             currentPage={currentPage}
             totalPages={totalPages}
             onPageChange={setCurrentPage}
@@ -1762,6 +1807,7 @@ export default function App() {
         currentPage={currentPage}
         totalPages={totalPages}
         filter={filter}
+        cardBorder={activeBorderTheme}
         onFilterChange={setFilter}
         onPageChange={setCurrentPage}
         onClose={() => setIsFullPageOpen(false)}
@@ -1771,21 +1817,13 @@ export default function App() {
         }
       />
 
-      {/* Beta Photo Scanner Modal */}
-      <ScannerModal
-        isOpen={isScannerOpen}
-        onClose={() => setIsScannerOpen(false)}
-        currentPageNumber={currentPage + 1}
-        onAppendLines={handleAppendScannedLines}
-        onReplaceCurrentPage={handleReplaceCurrentPage}
-      />
-
       {/* High-Res Card Inspect Modal */}
       <CardInspectModal
         card={inspected?.card ?? null}
         slot={inspectedSlot}
         globalIndex={inspected?.globalIndex ?? null}
         totalPages={totalPages}
+        cardBorder={activeBorderTheme}
         onClose={() => setInspected(null)}
         onToggleMissing={handleToggleMissing}
         onMoveToTray={handleMoveToTray}
@@ -1800,6 +1838,7 @@ export default function App() {
       <BinderManagerModal
         modalState={binderModal}
         defaultLanguage={language}
+        getCustomization={(binderId) => customizations[binderId] ?? {}}
         onClose={() => setBinderModal(null)}
         onCreateBinder={handleCreateBinder}
         onRenameBinder={handleRenameBinder}

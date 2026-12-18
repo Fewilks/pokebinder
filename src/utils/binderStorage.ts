@@ -173,3 +173,27 @@ export function saveTrayState(items: TrayCardItem[]): void {
     // ignore storage quota errors
   }
 }
+
+const CUSTOMIZATIONS_STORAGE_KEY = 'pokebinder_customizations_v1';
+
+export type BinderCustomizationMap = Record<string, { coverImage?: string; borderTheme?: 'default' | 'yellow' | 'gray' }>;
+
+export function loadBinderCustomizations(): BinderCustomizationMap {
+  try {
+    const raw = localStorage.getItem(CUSTOMIZATIONS_STORAGE_KEY);
+    if (!raw) return {};
+    const parsed = JSON.parse(raw) as unknown;
+    if (!parsed || typeof parsed !== 'object') return {};
+    return parsed as BinderCustomizationMap;
+  } catch {
+    return {};
+  }
+}
+
+export function saveBinderCustomizations(map: BinderCustomizationMap): void {
+  try {
+    localStorage.setItem(CUSTOMIZATIONS_STORAGE_KEY, JSON.stringify(map));
+  } catch {
+    // ignore storage quota errors
+  }
+}

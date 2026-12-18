@@ -83,6 +83,13 @@ export interface BinderRecord {
 
 export type ThemeMode = 'dark' | 'light';
 
+export type CardBorderTheme = 'default' | 'yellow' | 'gray';
+
+export interface BinderCustomization {
+  coverImage?: string;
+  borderTheme?: CardBorderTheme;
+}
+
 export type CardCategory = '' | 'Pokemon' | 'Trainer' | 'Energy';
 
 export interface CatalogSearchParams {

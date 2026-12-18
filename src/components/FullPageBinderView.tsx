@@ -4,9 +4,11 @@ import type {
   BinderFilter,
   BinderGridSize,
   BinderSlot,
+  CardBorderTheme,
   PokemonCardData,
 } from '../types/binder';
 import { BINDER_GRID_CONFIGS } from '../utils/binderStorage';
+import { getRarityShineTier } from '../services/rarityUtils';
 import {
   getBinderSpread,
   getNextSpreadPage,
@@ -23,6 +25,7 @@ interface FullPageBinderViewProps {
   currentPage: number;
   totalPages: number;
   filter: BinderFilter;
+  cardBorder?: CardBorderTheme;
   onFilterChange: (filter: BinderFilter) => void;
   onPageChange: (page: number) => void;
   onClose: () => void;
@@ -35,6 +38,7 @@ interface FullPageCardTileProps {
   globalIndex: number;
   slotState: SlotRenderState;
   filter: BinderFilter;
+  cardBorder?: CardBorderTheme;
   onInspectCard: (card: PokemonCardData, slot: BinderSlot, globalIndex: number) => void;
 }
 
@@ -43,6 +47,7 @@ const FullPageCardTile: React.FC<FullPageCardTileProps> = ({
   globalIndex,
   slotState,
   filter,
+  cardBorder = 'default',
   onInspectCard,
 }) => {
   const [imgIdx, setImgIdx] = React.useState(0);
@@ -90,25 +95,47 @@ const FullPageCardTile: React.FC<FullPageCardTileProps> = ({
   }
 
   if (slotState.status === 'success' && slotState.card && activeSrc) {
+    const shineTier = isMissing ? 'none' : getRarityShineTier(slotState.card.rarity);
+    const shineClass =
+      shineTier === 'holo'
+        ? 'card-shine-holo'
+        : shineTier === 'rare'
+        ? 'card-shine-rare'
+        : '';
+    const borderFrameClass =
+      cardBorder === 'yellow'
+        ? 'p-[2.5px] sm:p-[3.5px] bg-gradient-to-br from-[#FDE047] via-[#EAB308] to-[#CA8A04]'
+        : cardBorder === 'gray'
+        ? 'p-[2.5px] sm:p-[3.5px] bg-gradient-to-br from-[#E2E8F0] via-[#94A3B8] to-[#64748B]'
+        : 'bg-slate-100 dark:bg-[#131823]';
+
     return (
       <button
         type="button"
         onClick={() => onInspectCard(slotState.card!, slot, globalIndex)}
-        className={`aspect-[2.5/3.5] w-full rounded-md sm:rounded-xl overflow-hidden bg-slate-100 dark:bg-[#131823] border border-slate-300 dark:border-white/12 hover:border-amber-500 dark:hover:border-amber-400/60 transition-all cursor-pointer ${
+        className={`group aspect-[2.5/3.5] w-full rounded-md sm:rounded-xl overflow-hidden border border-slate-300 dark:border-white/12 hover:border-amber-500 dark:hover:border-amber-400/60 transition-all cursor-pointer ${borderFrameClass} ${
           isDimmed ? 'opacity-25' : ''
         }`}
         aria-label={slotState.card.name}
       >
-        <img
-          src={activeSrc}
-          alt={slotState.card.name}
-          referrerPolicy="no-referrer"
-          draggable={false}
-          onError={() => setImgIdx((i) => i + 1)}
-          className={`w-full h-full ${
-            slotState.card.source === 'pokedex' ? 'object-contain p-1.5' : 'object-cover'
-          } ${isMissing ? 'card-missing-bw opacity-75' : ''}`}
-        />
+        <div
+          className={`relative w-full h-full overflow-hidden ${
+            cardBorder !== 'default' ? 'rounded-[4px] sm:rounded-[7px]' : ''
+          } ${shineClass}`}
+        >
+          <img
+            src={activeSrc}
+            alt={slotState.card.name}
+            referrerPolicy="no-referrer"
+            draggable={false}
+            onError={() => setImgIdx((i) => i + 1)}
+            className={`w-full h-full ${
+              slotState.card.source === 'pokedex' ? 'object-contain p-1.5' : 'object-cover'
+            } ${cardBorder !== 'default' ? 'scale-[1.03]' : ''} ${
+              isMissing ? 'card-missing-bw opacity-75' : ''
+            }`}
+          />
+        </div>
       </button>
     );
   }
@@ -134,6 +161,7 @@ export const FullPageBinderView: React.FC<FullPageBinderViewProps> = ({
   currentPage,
   totalPages,
   filter,
+  cardBorder = 'default',
   onFilterChange,
   onPageChange,
   onClose,
@@ -300,6 +328,7 @@ export const FullPageBinderView: React.FC<FullPageBinderViewProps> = ({
                     globalIndex={globalIndex}
                     slotState={getSlotState(slot)}
                     filter={filter}
+                    cardBorder={cardBorder}
                     onInspectCard={onInspectCard}
                   />
                 ))}
@@ -333,6 +362,7 @@ export const FullPageBinderView: React.FC<FullPageBinderViewProps> = ({
                       globalIndex={globalIndex}
                       slotState={getSlotState(slot)}
                       filter={filter}
+                      cardBorder={cardBorder}
                       onInspectCard={onInspectCard}
                     />
                   ))}
@@ -359,6 +389,7 @@ export const FullPageBinderView: React.FC<FullPageBinderViewProps> = ({
                   globalIndex={globalIndex}
                   slotState={getSlotState(slot)}
                   filter={filter}
+                  cardBorder={cardBorder}
                   onInspectCard={onInspectCard}
                 />
               ))}

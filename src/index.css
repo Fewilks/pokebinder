@@ -34,6 +34,86 @@
   filter: grayscale(100%) contrast(1.08) brightness(0.9);
 }
 
+@keyframes pokebinder-holo-sweep {
+  0% {
+    transform: translateX(-135%) skewX(-20deg);
+  }
+  55%,
+  100% {
+    transform: translateX(220%) skewX(-20deg);
+  }
+}
+
+.card-shine-rare,
+.card-shine-holo {
+  position: relative;
+}
+
+.card-shine-rare::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 12;
+  background: linear-gradient(
+    115deg,
+    transparent 20%,
+    rgba(255, 255, 255, 0.08) 38%,
+    rgba(253, 224, 71, 0.24) 50%,
+    rgba(255, 255, 255, 0.08) 62%,
+    transparent 80%
+  );
+  mix-blend-mode: screen;
+  opacity: 0.55;
+  animation: pokebinder-holo-sweep 4.6s ease-in-out infinite;
+}
+
+.card-shine-holo::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 12;
+  background: linear-gradient(
+    125deg,
+    rgba(255, 215, 0, 0.08) 0%,
+    rgba(56, 189, 248, 0.16) 25%,
+    rgba(232, 121, 249, 0.18) 50%,
+    rgba(52, 211, 153, 0.15) 75%,
+    rgba(250, 204, 21, 0.1) 100%
+  );
+  mix-blend-mode: color-dodge;
+  opacity: 0.65;
+  transition: opacity 200ms ease;
+}
+
+.card-shine-holo::after {
+  content: '';
+  position: absolute;
+  top: -10%;
+  bottom: -10%;
+  width: 55%;
+  left: 0;
+  pointer-events: none;
+  z-index: 13;
+  background: linear-gradient(
+    105deg,
+    transparent 0%,
+    rgba(255, 255, 255, 0.12) 35%,
+    rgba(255, 255, 255, 0.48) 50%,
+    rgba(253, 224, 71, 0.28) 60%,
+    transparent 100%
+  );
+  mix-blend-mode: screen;
+  opacity: 0.85;
+  animation: pokebinder-holo-sweep 3.4s ease-in-out infinite;
+}
+
+.group:hover .card-shine-holo::before,
+.group:hover .card-shine-rare::before {
+  opacity: 0.95;
+}
+
 /* Custom subtle scrollbars for Day & Night surfaces */
 ::-webkit-scrollbar {
   width: 8px;

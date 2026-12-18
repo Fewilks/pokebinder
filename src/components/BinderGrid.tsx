@@ -1,9 +1,10 @@
 import React from 'react';
-import { ChevronLeft, ChevronRight, Maximize2, Plus } from 'lucide-react';
+import { BookOpen, ChevronLeft, ChevronRight, Maximize2, Plus } from 'lucide-react';
 import type {
   BinderFilter,
   BinderGridSize,
   BinderSlot,
+  CardBorderTheme,
   PokemonCardData,
 } from '../types/binder';
 import { BINDER_GRID_CONFIGS } from '../utils/binderStorage';
@@ -15,10 +16,19 @@ import {
   useIsSpreadCapable,
 } from '../hooks/useSpreadLayout';
 import { BinderSlotCard, type SlotRenderState } from './BinderSlotCard';
+import { BinderCoverView } from './BinderCoverView';
 
 interface BinderGridProps {
+  binderName: string;
+  totalCards: number;
+  ownedCards: number;
   slots: BinderSlot[];
   gridSize: BinderGridSize;
+  cardBorder?: CardBorderTheme;
+  coverImage?: string;
+  isCoverOpen: boolean;
+  onToggleCover: (open: boolean) => void;
+  onUpdateCover: (dataUrl: string | undefined) => void;
   currentPage: number;
   totalPages: number;
   onPageChange: (page: number) => void;
@@ -66,8 +76,16 @@ const SINGLE_LAYOUT_STYLES: Record<
 };
 
 export const BinderGrid: React.FC<BinderGridProps> = ({
+  binderName,
+  totalCards,
+  ownedCards,
   slots,
   gridSize,
+  cardBorder = 'default',
+  coverImage,
+  isCoverOpen,
+  onToggleCover,
+  onUpdateCover,
   currentPage,
   totalPages,
   onPageChange,
@@ -93,15 +111,19 @@ export const BinderGrid: React.FC<BinderGridProps> = ({
   const nextTargetPage = getNextSpreadPage(currentPage, totalPages, isSpreadCapable);
   const spreadSteps = getSpreadSteps(totalPages, isSpreadCapable);
 
-  const canGoPrev = spread.isSpread ? spread.leftPage > 0 : currentPage > 0;
-  const canGoNext = spread.isSpread
+  const isOnFirstSheet = spread.isSpread ? spread.leftPage === 0 : currentPage === 0;
+  const canGoPrev = !isCoverOpen;
+  const canGoNext = isCoverOpen
+    ? true
+    : spread.isSpread
     ? nextTargetPage > spread.leftPage
     : currentPage < totalPages - 1;
 
   const gridConfig = BINDER_GRID_CONFIGS[gridSize];
   const slotsPerPage = gridConfig.slotsPerPage;
   const layoutStyle = SINGLE_LAYOUT_STYLES[gridSize];
-  const activeMaxWidth = spread.isSpread ? layoutStyle.spreadMaxW : layoutStyle.containerMaxW;
+  const activeMaxWidth =
+    !isCoverOpen && spread.isSpread ? layoutStyle.spreadMaxW : layoutStyle.containerMaxW;
   const rings = gridSize === '2x2' ? [0, 1] : [0, 1, 2];
 
   const clearPageTurnTimer = () => {
@@ -203,6 +225,7 @@ export const BinderGrid: React.FC<BinderGridProps> = ({
           slotsPerPage={slotsPerPage}
           slotState={getSlotState(slot)}
           filter={filter}
+          cardBorder={cardBorder}
           isDragging={draggedIndex === globalIndex}
           isDragOver={dragOverIndex === globalIndex && draggedIndex !== globalIndex}
           onDragStart={handleDragStart}
@@ -230,43 +253,83 @@ export const BinderGrid: React.FC<BinderGridProps> = ({
           <button
             type="button"
             disabled={!canGoPrev}
-            onClick={() => onPageChange(prevTargetPage)}
+            onClick={() => {
+              if (isOnFirstSheet) {
+                onToggleCover(true);
+              } else {
+                onPageChange(prevTargetPage);
+              }
+            }}
             onDragOver={(e) => {
-              if (canGoPrev) handleNavDragOver(prevTargetPage, e);
+              if (canGoPrev && !isOnFirstSheet) handleNavDragOver(prevTargetPage, e);
             }}
             onDragLeave={clearPageTurnTimer}
             className="inline-flex items-center gap-1 px-2.5 sm:px-3.5 py-2 text-xs font-medium rounded-lg bg-white hover:bg-slate-100 dark:bg-[#151A25] dark:hover:bg-[#1C2231] disabled:opacity-40 disabled:pointer-events-none text-slate-700 dark:text-slate-200 border border-slate-300 dark:border-white/10 transition-colors whitespace-nowrap shrink-0 cursor-pointer shadow-xs dark:shadow-none"
           >
             <ChevronLeft className="w-4 h-4" />
-            <span className="hidden sm:inline">Página Anterior</span>
-            <span className="sm:hidden">Anterior</span>
+            <span className="hidden sm:inline">
+              {isOnFirstSheet && !isCoverOpen ? 'Capa' : 'Página Anterior'}
+            </span>
+            <span className="sm:hidden">{isOnFirstSheet && !isCoverOpen ? 'Capa' : 'Anterior'}</span>
           </button>
 
           <button
             type="button"
             disabled={!canGoNext}
-            onClick={() => onPageChange(nextTargetPage)}
+            onClick={() => {
+              if (isCoverOpen) {
+                onToggleCover(false);
+                onPageChange(0);
+              } else {
+                onPageChange(nextTargetPage);
+              }
+            }}
             onDragOver={(e) => {
-              if (canGoNext) handleNavDragOver(nextTargetPage, e);
+              if (canGoNext && !isCoverOpen) handleNavDragOver(nextTargetPage, e);
             }}
             onDragLeave={clearPageTurnTimer}
             className="inline-flex items-center gap-1 px-2.5 sm:px-3.5 py-2 text-xs font-medium rounded-lg bg-white hover:bg-slate-100 dark:bg-[#151A25] dark:hover:bg-[#1C2231] disabled:opacity-40 disabled:pointer-events-none text-slate-700 dark:text-slate-200 border border-slate-300 dark:border-white/10 transition-colors whitespace-nowrap shrink-0 cursor-pointer shadow-xs dark:shadow-none"
           >
-            <span className="hidden sm:inline">Próxima Página</span>
-            <span className="sm:hidden">Próxima</span>
+            <span className="hidden sm:inline">
+              {isCoverOpen ? 'Abrir Página 1' : 'Próxima Página'}
+            </span>
+            <span className="sm:hidden">{isCoverOpen ? 'Abrir' : 'Próxima'}</span>
             <ChevronRight className="w-4 h-4" />
           </button>
         </div>
 
         <div className="flex flex-wrap items-center gap-2 sm:gap-2.5">
           <span className="text-xs sm:text-sm font-medium text-slate-600 dark:text-slate-300 font-mono tabular-nums whitespace-nowrap">
-            <span className="hidden sm:inline">{spread.label}</span>
-            <span className="sm:hidden">{spread.compactLabel}</span>
+            {isCoverOpen ? (
+              <span>Capa da Pasta</span>
+            ) : (
+              <>
+                <span className="hidden sm:inline">{spread.label}</span>
+                <span className="sm:hidden">{spread.compactLabel}</span>
+              </>
+            )}
           </span>
 
           <button
             type="button"
-            onClick={onAddPage}
+            onClick={() => onToggleCover(!isCoverOpen)}
+            className={`inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-2 text-xs font-medium rounded-lg border transition-colors whitespace-nowrap shrink-0 cursor-pointer shadow-xs dark:shadow-none ${
+              isCoverOpen
+                ? 'bg-amber-400 text-slate-950 border-amber-400 font-semibold'
+                : 'bg-white hover:bg-slate-100 dark:bg-white/[0.04] dark:hover:bg-white/[0.09] text-slate-700 dark:text-slate-200 border-slate-300 dark:border-white/10'
+            }`}
+            title="Visualizar ou personalizar a capa da pasta"
+          >
+            <BookOpen className={`w-3.5 h-3.5 ${isCoverOpen ? 'text-slate-950' : 'text-amber-500 dark:text-amber-400'}`} />
+            <span>Capa</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => {
+              onToggleCover(false);
+              onAddPage();
+            }}
             className="inline-flex items-center gap-1 px-2.5 sm:px-3 py-2 text-xs font-medium rounded-lg bg-white hover:bg-slate-100 dark:bg-white/[0.04] dark:hover:bg-white/[0.09] text-slate-700 dark:text-slate-200 border border-slate-300 dark:border-white/10 transition-colors whitespace-nowrap shrink-0 cursor-pointer shadow-xs dark:shadow-none"
           >
             <Plus className="w-3.5 h-3.5 text-amber-500 dark:text-amber-400" />
@@ -277,7 +340,10 @@ export const BinderGrid: React.FC<BinderGridProps> = ({
           {onOpenFullPage && (
             <button
               type="button"
-              onClick={onOpenFullPage}
+              onClick={() => {
+                onToggleCover(false);
+                onOpenFullPage();
+              }}
               className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold rounded-lg bg-amber-400/20 hover:bg-amber-400 text-amber-800 dark:text-amber-300 hover:text-slate-950 border border-amber-500/40 dark:border-amber-400/35 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
               title="Visualizar a pasta completa ajustada à tela"
             >
@@ -288,8 +354,17 @@ export const BinderGrid: React.FC<BinderGridProps> = ({
         </div>
       </div>
 
-      {/* Physical Binder Folio (Single Page 1 / Portrait Phone OR Open Two-Page Spread) */}
-      {spread.isSpread ? (
+      {/* Physical Binder Cover OR Folio (Single Page 1 / Portrait Phone OR Open Two-Page Spread) */}
+      {isCoverOpen ? (
+        <BinderCoverView
+          binderName={binderName}
+          totalCards={totalCards}
+          ownedCards={ownedCards}
+          coverImage={coverImage}
+          onUpdateCover={onUpdateCover}
+          onOpenBinder={() => onToggleCover(false)}
+        />
+      ) : spread.isSpread ? (
         <div
           className={`relative w-full ${activeMaxWidth} rounded-2xl bg-gradient-to-br from-slate-200 via-slate-100 to-slate-200/90 dark:from-[#161B26] dark:via-[#121620] dark:to-[#0E1119] border border-slate-300 dark:border-white/12 ring-1 ring-inset ring-black/[0.03] dark:ring-white/[0.04] shadow-[0_20px_50px_rgba(15,23,42,0.12)] dark:shadow-[0_24px_64px_rgba(0,0,0,0.65)] p-2.5 sm:p-4 md:p-5 flex items-stretch gap-2 sm:gap-3.5 transition-[max-width] duration-200`}
         >
@@ -368,32 +443,49 @@ export const BinderGrid: React.FC<BinderGridProps> = ({
       )}
 
       {/* Quick Page / Spread Selector Strip */}
-      {spreadSteps.length > 1 && (
-        <div className="mt-4 flex flex-wrap items-center justify-center gap-1.5">
-          {spreadSteps.map((step) => {
-            const isActive = spread.isSpread
+      <div className="mt-4 flex flex-wrap items-center justify-center gap-1.5">
+        <button
+          type="button"
+          onClick={() => onToggleCover(true)}
+          className={`min-w-[46px] h-8 px-2.5 rounded-md text-xs font-mono transition-colors cursor-pointer ${
+            isCoverOpen
+              ? 'bg-amber-400 text-slate-950 font-semibold shadow-xs'
+              : 'bg-white dark:bg-[#151A25] text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white border border-slate-300 dark:border-white/10'
+          }`}
+        >
+          Capa
+        </button>
+
+        {spreadSteps.map((step) => {
+          const isActive =
+            !isCoverOpen &&
+            (spread.isSpread
               ? step.targetPage === spread.leftPage
-              : step.targetPage === currentPage;
-            return (
-              <button
-                key={step.targetPage}
-                type="button"
-                onClick={() => onPageChange(step.targetPage)}
-                className={`min-w-[36px] h-8 px-2.5 rounded-md text-xs font-mono tabular-nums transition-colors cursor-pointer ${
-                  isActive
-                    ? 'bg-amber-400 text-slate-950 font-semibold shadow-xs'
-                    : 'bg-white dark:bg-[#151A25] text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white border border-slate-300 dark:border-white/10'
-                }`}
-              >
-                {step.label}
-              </button>
-            );
-          })}
-        </div>
-      )}
+              : step.targetPage === currentPage);
+          return (
+            <button
+              key={step.targetPage}
+              type="button"
+              onClick={() => {
+                onToggleCover(false);
+                onPageChange(step.targetPage);
+              }}
+              className={`min-w-[36px] h-8 px-2.5 rounded-md text-xs font-mono tabular-nums transition-colors cursor-pointer ${
+                isActive
+                  ? 'bg-amber-400 text-slate-950 font-semibold shadow-xs'
+                  : 'bg-white dark:bg-[#151A25] text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white border border-slate-300 dark:border-white/10'
+              }`}
+            >
+              {step.label}
+            </button>
+          );
+        })}
+      </div>
 
       <p className="mt-3 text-xs text-slate-500 text-center">
-        Arraste e solte qualquer carta sobre outro bolso para reorganizar a pasta e atualizar sua lista automaticamente.
+        {isCoverOpen
+          ? 'Arraste uma foto sobre a pasta para personalizar a capa na proporção ideal 3:4.'
+          : 'Arraste e solte qualquer carta sobre outro bolso para reorganizar a pasta e atualizar sua lista automaticamente.'}
       </p>
     </div>
   );

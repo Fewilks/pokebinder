@@ -1,7 +1,14 @@
 import React from 'react';
 import { FolderPlus, Pencil, Trash2, X } from 'lucide-react';
-import type { BinderGridSize, BinderRecord, CardLanguage } from '../types/binder';
+import type {
+  BinderCustomization,
+  BinderGridSize,
+  BinderRecord,
+  CardBorderTheme,
+  CardLanguage,
+} from '../types/binder';
 import { BINDER_GRID_SIZE_LIST } from '../utils/binderStorage';
+import { BinderCoverDropzone } from './BinderCoverView';
 
 export type BinderModalState =
   | { mode: 'create' }
@@ -12,14 +19,22 @@ export type BinderModalState =
 interface BinderManagerModalProps {
   modalState: BinderModalState;
   defaultLanguage: CardLanguage;
+  getCustomization?: (binderId: string) => BinderCustomization;
   onClose: () => void;
   onCreateBinder: (params: {
     name: string;
     size: BinderGridSize;
     language: CardLanguage;
     startWithSample: boolean;
+    coverImage?: string;
+    borderTheme?: CardBorderTheme;
   }) => void;
-  onRenameBinder: (binderId: string, name: string, size: BinderGridSize) => void;
+  onRenameBinder: (
+    binderId: string,
+    name: string,
+    size: BinderGridSize,
+    customization?: BinderCustomization,
+  ) => void;
   onDeleteBinder: (binderId: string) => void;
 }
 
@@ -33,6 +48,7 @@ const LANGUAGE_OPTIONS: Array<{ value: CardLanguage; label: string }> = [
 export const BinderManagerModal: React.FC<BinderManagerModalProps> = ({
   modalState,
   defaultLanguage,
+  getCustomization,
   onClose,
   onCreateBinder,
   onRenameBinder,
@@ -42,6 +58,8 @@ export const BinderManagerModal: React.FC<BinderManagerModalProps> = ({
   const [size, setSize] = React.useState<BinderGridSize>('3x3');
   const [language, setLanguage] = React.useState<CardLanguage>(defaultLanguage);
   const [startWithSample, setStartWithSample] = React.useState(false);
+  const [coverImage, setCoverImage] = React.useState<string | undefined>(undefined);
+  const [borderTheme, setBorderTheme] = React.useState<CardBorderTheme>('default');
 
   React.useEffect(() => {
     if (!modalState) return;
@@ -50,12 +68,17 @@ export const BinderManagerModal: React.FC<BinderManagerModalProps> = ({
       setSize('3x3');
       setLanguage(defaultLanguage);
       setStartWithSample(false);
+      setCoverImage(undefined);
+      setBorderTheme('default');
     } else if (modalState.mode === 'rename') {
       setName(modalState.binder.name);
       setSize(modalState.binder.size);
       setLanguage(modalState.binder.language);
+      const existing = getCustomization?.(modalState.binder.id);
+      setCoverImage(existing?.coverImage);
+      setBorderTheme(existing?.borderTheme ?? 'default');
     }
-  }, [modalState, defaultLanguage]);
+  }, [modalState, defaultLanguage, getCustomization]);
 
   React.useEffect(() => {
     if (!modalState) return;
@@ -142,12 +165,18 @@ export const BinderManagerModal: React.FC<BinderManagerModalProps> = ({
         size,
         language,
         startWithSample,
+        coverImage,
+        borderTheme,
       });
     } else if (modalState.mode === 'rename') {
       onRenameBinder(
         modalState.binder.id,
         name.trim() || modalState.binder.name,
         size,
+        {
+          coverImage,
+          borderTheme,
+        },
       );
     }
     onClose();
@@ -258,6 +287,58 @@ export const BinderManagerModal: React.FC<BinderManagerModalProps> = ({
                   </button>
                 );
               })}
+            </div>
+          </div>
+
+          {/* Cover Image & Card Border Customization */}
+          <div className="space-y-4 pt-1 border-t border-slate-200 dark:border-white/10">
+            <div>
+              <span className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1.5">
+                Capa personalizada (proporção 3:4)
+              </span>
+              <BinderCoverDropzone coverImage={coverImage} onChange={setCoverImage} />
+            </div>
+
+            <div>
+              <span className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1.5">
+                Cor da borda das cartas
+              </span>
+              <div className="grid grid-cols-3 gap-2">
+                {[
+                  {
+                    id: 'default' as const,
+                    label: 'Original',
+                    swatchClass: 'bg-gradient-to-br from-yellow-400 to-slate-400',
+                  },
+                  {
+                    id: 'yellow' as const,
+                    label: 'Amarela',
+                    swatchClass: 'bg-yellow-400 ring-1 ring-amber-500/40',
+                  },
+                  {
+                    id: 'gray' as const,
+                    label: 'Cinza',
+                    swatchClass: 'bg-slate-300 ring-1 ring-slate-400/50',
+                  },
+                ].map((opt) => {
+                  const active = borderTheme === opt.id;
+                  return (
+                    <button
+                      key={opt.id}
+                      type="button"
+                      onClick={() => setBorderTheme(opt.id)}
+                      className={`px-3 py-2 rounded-lg border text-xs font-medium flex items-center justify-center gap-2 transition-colors cursor-pointer ${
+                        active
+                          ? 'bg-amber-400/15 border-amber-500 dark:border-amber-400 text-slate-900 dark:text-white'
+                          : 'bg-slate-50 dark:bg-[#0B0D12] border-slate-200 dark:border-white/10 text-slate-600 dark:text-slate-300 hover:border-slate-400 dark:hover:border-white/25'
+                      }`}
+                    >
+                      <span className={`w-3 h-3 rounded-full shrink-0 ${opt.swatchClass}`} />
+                      <span>{opt.label}</span>
+                    </button>
+                  );
+                })}
+              </div>
             </div>
           </div>
 

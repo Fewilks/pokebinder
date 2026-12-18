@@ -349,3 +349,35 @@ export function formatRarityLabel(
   if (lang === 'en') return CANONICAL_TO_EN[canonical];
   return CANONICAL_TO_PT[canonical];
 }
+
+export type RarityShineTier = 'none' | 'rare' | 'holo';
+
+const NON_SHINING_CANONICAL = new Set<CanonicalRarityKey>([
+  'common',
+  'uncommon',
+  'basic_energy',
+]);
+
+export function getRarityShineTier(rawRarity?: string): RarityShineTier {
+  const clean = sanitizeRawRarity(rawRarity);
+  if (!clean) return 'none';
+  const canonical = toCanonicalRarity(clean);
+  if (canonical) {
+    if (NON_SHINING_CANONICAL.has(canonical)) return 'none';
+    if (canonical === 'rare') return 'rare';
+    return 'holo';
+  }
+  const lower = clean.toLowerCase();
+  if (
+    lower === 'common' ||
+    lower === 'comum' ||
+    lower === 'uncommon' ||
+    lower === 'incomum' ||
+    lower === 'basic energy' ||
+    lower === 'energia básica' ||
+    lower === 'energia basica'
+  ) {
+    return 'none';
+  }
+  return 'holo';
+}

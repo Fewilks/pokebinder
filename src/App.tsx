@@ -1,14 +1,17 @@
 import React from 'react';
 import {
   Camera,
+  Cloud,
   FolderPlus,
   Layers,
+  LogIn,
   Moon,
   Pencil,
   ShoppingBag,
   Sun,
   Trash2,
 } from 'lucide-react';
+import { onAuthStateChanged, type User } from 'firebase/auth';
 import type {
   BinderFilter,
   BinderGridSize,
@@ -53,6 +56,19 @@ import { BinderManagerModal, type BinderModalState } from './components/BinderMa
 import { CardTrayBar } from './components/CardTrayBar';
 import { FullPageBinderView } from './components/FullPageBinderView';
 import { MissingLinksModal } from './components/MissingLinksModal';
+import { AuthModal, type CloudSyncStatus } from './components/AuthModal';
+import { auth, signInWithGoogle, signOutUser } from './firebase';
+import {
+  compactTrayForCloud,
+  deleteBinderFromCloud,
+  fetchMemberProfile,
+  loadCloudBindersSnapshot,
+  saveBinderToCloud,
+  saveUserStateToCloud,
+  subscribeToCloudBinders,
+  uploadLocalBindersBatch,
+  type MemberProfileSummary,
+} from './services/cloudBinders';
 
 const THEME_STORAGE_KEY = 'pokebinder_theme_v1';
 
@@ -62,6 +78,37 @@ function getInitialTheme(): ThemeMode {
   } catch {
     return 'dark';
   }
+}
+
+function getBinderSyncHash(b: BinderRecord): string {
+  return JSON.stringify([b.name, b.size, b.language, b.listText]);
+}
+
+function getUserStateSyncHash(activeId: string, tray: TrayCardItem[]): string {
+  return JSON.stringify([activeId, compactTrayForCloud(tray)]);
+}
+
+function formatFirebaseAuthError(err: unknown): string {
+  const code =
+    err && typeof err === 'object' && 'code' in err
+      ? String((err as { code?: unknown }).code ?? '')
+      : '';
+  const message = err instanceof Error ? err.message : String(err);
+
+  if (code === 'auth/unauthorized-domain' || message.includes('auth/unauthorized-domain')) {
+    const host = typeof window !== 'undefined' ? window.location.hostname : '';
+    return `O domínio "${host}" não está autorizado no Firebase Auth. Adicione-o em Firebase Console → Authentication → Settings → Authorized domains.`;
+  }
+  if (code === 'auth/popup-blocked' || message.includes('auth/popup-blocked')) {
+    return 'O navegador bloqueou o popup de login do Google. Permita popups para este site e tente novamente.';
+  }
+  if (code === 'auth/popup-closed-by-user' || message.includes('auth/popup-closed-by-user')) {
+    return 'A janela de login foi fechada antes da conclusão.';
+  }
+  if (code === 'auth/operation-not-allowed' || message.includes('auth/operation-not-allowed')) {
+    return 'O login com Google não está ativado no Firebase Console (Authentication → Sign-in method).';
+  }
+  return message || 'Erro inesperado ao autenticar com Google.';
 }
 
 export default function App() {
@@ -93,6 +140,7 @@ export default function App() {
   const [isScannerOpen, setIsScannerOpen] = React.useState(false);
   const [isFullPageOpen, setIsFullPageOpen] = React.useState(false);
   const [isMissingLinksOpen, setIsMissingLinksOpen] = React.useState(false);
+  const [isAuthModalOpen, setIsAuthModalOpen] = React.useState(false);
   const [theme, setTheme] = React.useState<ThemeMode>(getInitialTheme);
   const [binderModal, setBinderModal] = React.useState<BinderModalState>(null);
   const [inspected, setInspected] = React.useState<{
@@ -103,11 +151,36 @@ export default function App() {
   const [cacheNotice, setCacheNotice] = React.useState<string | null>(null);
   const [cacheEpoch, setCacheEpoch] = React.useState(0);
 
+  // Firebase Auth & Cloud Sync State
+  const [authReady, setAuthReady] = React.useState(false);
+  const [currentUser, setCurrentUser] = React.useState<User | null>(null);
+  const [memberProfile, setMemberProfile] = React.useState<MemberProfileSummary | null>(null);
+  const [syncStatus, setSyncStatus] = React.useState<CloudSyncStatus>('local');
+  const [syncError, setSyncError] = React.useState<string | null>(null);
+  const [authError, setAuthError] = React.useState<string | null>(null);
+  const [isSigningIn, setIsSigningIn] = React.useState(false);
+
   const [cardStates, setCardStates] = React.useState<Record<string, SlotRenderState>>({});
   const [trayCards, setTrayCards] = React.useState<TrayCardItem[]>(() => loadTrayState());
   const cardStatesRef = React.useRef<Record<string, SlotRenderState>>({});
   const debounceRef = React.useRef<number | null>(null);
   const skipNextDebounceRef = React.useRef(false);
+
+  // Cloud Sync Tracking Refs
+  const bindersRef = React.useRef<BinderRecord[]>(binders);
+  const activeBinderIdRef = React.useRef<string>(activeBinderId);
+  const trayCardsRef = React.useRef<TrayCardItem[]>(trayCards);
+  bindersRef.current = binders;
+  activeBinderIdRef.current = activeBinderId;
+  trayCardsRef.current = trayCards;
+
+  const initialCloudLoadedRef = React.useRef(false);
+  const hasCloudUserDocRef = React.useRef(false);
+  const knownCloudBinderIdsRef = React.useRef<Set<string>>(new Set());
+  const lastSyncedBinderHashesRef = React.useRef<Map<string, string>>(new Map());
+  const lastSyncedUserStateHashRef = React.useRef<string>('');
+  const hasPendingCloudUploadRef = React.useRef(false);
+  const cloudWriteTimerRef = React.useRef<number | null>(null);
 
   React.useEffect(() => {
     const isDark = theme === 'dark';
@@ -122,6 +195,286 @@ export default function App() {
   React.useEffect(() => {
     saveTrayState(trayCards);
   }, [trayCards]);
+
+  // Auth Readiness Gate
+  React.useEffect(() => {
+    const unsub = onAuthStateChanged(auth, (user) => {
+      setCurrentUser(user);
+      setAuthReady(true);
+      if (!user) {
+        initialCloudLoadedRef.current = false;
+        hasCloudUserDocRef.current = false;
+        knownCloudBinderIdsRef.current = new Set();
+        lastSyncedBinderHashesRef.current = new Map();
+        lastSyncedUserStateHashRef.current = '';
+        hasPendingCloudUploadRef.current = false;
+        if (cloudWriteTimerRef.current !== null) {
+          window.clearTimeout(cloudWriteTimerRef.current);
+          cloudWriteTimerRef.current = null;
+        }
+        setMemberProfile(null);
+        setSyncStatus('local');
+        setSyncError(null);
+      }
+    });
+    return unsub;
+  }, []);
+
+  const hydrateTrayFromCompact = React.useCallback(
+    (
+      compact: Array<{ uid: string; line: string; cacheKey: string; isMissing: boolean }>,
+      lang: CardLanguage,
+    ): TrayCardItem[] => {
+      return compact.map((item) => {
+        const cached = item.cacheKey ? getCachedCard(item.cacheKey, lang)?.card ?? null : null;
+        return {
+          uid: item.uid,
+          line: item.line,
+          cacheKey: item.cacheKey,
+          isMissing: item.isMissing,
+          card: cached,
+        };
+      });
+    },
+    [],
+  );
+
+  const applyCloudSnapshot = React.useCallback(
+    (
+      cloudBinders: BinderRecord[],
+      cloudActiveBinderId: string,
+      cloudTray: Array<{ uid: string; line: string; cacheKey: string; isMissing: boolean }>,
+      hasUserDoc: boolean,
+    ) => {
+      const nextHashes = new Map<string, string>();
+      const nextIds = new Set<string>();
+      cloudBinders.forEach((b) => {
+        nextIds.add(b.id);
+        nextHashes.set(b.id, getBinderSyncHash(b));
+      });
+      knownCloudBinderIdsRef.current = nextIds;
+      lastSyncedBinderHashesRef.current = nextHashes;
+      hasCloudUserDocRef.current = hasUserDoc;
+
+      const targetActive =
+        cloudBinders.find((b) => b.id === cloudActiveBinderId) ?? cloudBinders[0];
+
+      const hydratedTray = hydrateTrayFromCompact(
+        cloudTray,
+        targetActive?.language ?? 'pt',
+      );
+      lastSyncedUserStateHashRef.current = getUserStateSyncHash(
+        targetActive?.id ?? '',
+        hydratedTray,
+      );
+
+      if (debounceRef.current !== null) {
+        window.clearTimeout(debounceRef.current);
+        debounceRef.current = null;
+      }
+      skipNextDebounceRef.current = true;
+      setBinders(cloudBinders);
+      if (targetActive) {
+        setActiveBinderId(targetActive.id);
+        setSlots(parseBinderText(targetActive.listText));
+      }
+      setTrayCards(hydratedTray);
+      setExtraEmptyPages(0);
+      setIsSyncing(false);
+    },
+    [hydrateTrayFromCompact],
+  );
+
+  // Initial Cloud Load + Live Multi-Device Sync (gated on authReady && uid)
+  const uid = currentUser?.uid ?? null;
+  React.useEffect(() => {
+    if (!authReady || !uid) return;
+    let cancelled = false;
+    let unsubSnapshot: (() => void) | null = null;
+
+    setSyncStatus('syncing');
+    setSyncError(null);
+
+    void fetchMemberProfile(uid).then((profile) => {
+      if (!cancelled) setMemberProfile(profile);
+    });
+
+    loadCloudBindersSnapshot(uid)
+      .then(async (snapshot) => {
+        if (cancelled) return;
+
+        if (snapshot.binders.length > 0) {
+          applyCloudSnapshot(
+            snapshot.binders,
+            snapshot.activeBinderId,
+            snapshot.trayCards,
+            snapshot.hasUserStateDoc,
+          );
+        } else {
+          // First login: push existing local binders into user's cloud collection
+          const localBinders = bindersRef.current;
+          const localActive = activeBinderIdRef.current;
+          const localTray = trayCardsRef.current;
+          await uploadLocalBindersBatch(
+            uid,
+            localBinders,
+            localActive,
+            localTray,
+            snapshot.hasUserStateDoc,
+          );
+          if (cancelled) return;
+
+          const nextHashes = new Map<string, string>();
+          const nextIds = new Set<string>();
+          localBinders.forEach((b) => {
+            nextIds.add(b.id);
+            nextHashes.set(b.id, getBinderSyncHash(b));
+          });
+          knownCloudBinderIdsRef.current = nextIds;
+          lastSyncedBinderHashesRef.current = nextHashes;
+          hasCloudUserDocRef.current = true;
+          lastSyncedUserStateHashRef.current = getUserStateSyncHash(localActive, localTray);
+        }
+
+        if (cancelled) return;
+        initialCloudLoadedRef.current = true;
+        setSyncStatus('synced');
+
+        // Live sync listener for cross-device updates
+        unsubSnapshot = subscribeToCloudBinders(uid, {
+          onBindersChange: (remoteBinders) => {
+            if (cancelled || hasPendingCloudUploadRef.current || remoteBinders.length === 0) {
+              return;
+            }
+            const remoteChanged =
+              remoteBinders.length !== bindersRef.current.length ||
+              remoteBinders.some((rb) => {
+                const localMatch = bindersRef.current.find((lb) => lb.id === rb.id);
+                return !localMatch || getBinderSyncHash(localMatch) !== getBinderSyncHash(rb);
+              });
+
+            if (!remoteChanged) return;
+
+            const nextHashes = new Map<string, string>();
+            const nextIds = new Set<string>();
+            remoteBinders.forEach((b) => {
+              nextIds.add(b.id);
+              nextHashes.set(b.id, getBinderSyncHash(b));
+            });
+            knownCloudBinderIdsRef.current = nextIds;
+            lastSyncedBinderHashesRef.current = nextHashes;
+
+            const nextActive =
+              remoteBinders.find((b) => b.id === activeBinderIdRef.current) ?? remoteBinders[0];
+
+            if (debounceRef.current !== null) {
+              window.clearTimeout(debounceRef.current);
+              debounceRef.current = null;
+            }
+            skipNextDebounceRef.current = true;
+            setBinders(remoteBinders);
+            if (nextActive) {
+              setActiveBinderId(nextActive.id);
+              setSlots(parseBinderText(nextActive.listText));
+            }
+            setSyncStatus('synced');
+          },
+          onUserStateChange: (remoteState) => {
+            if (cancelled || hasPendingCloudUploadRef.current) return;
+            hasCloudUserDocRef.current = true;
+
+            const currentActive = bindersRef.current.find((b) => b.id === remoteState.activeBinderId);
+            const hydratedTray = hydrateTrayFromCompact(
+              remoteState.trayCards,
+              currentActive?.language ?? 'pt',
+            );
+            const remoteHash = getUserStateSyncHash(
+              remoteState.activeBinderId || activeBinderIdRef.current,
+              hydratedTray,
+            );
+
+            if (remoteHash === lastSyncedUserStateHashRef.current) return;
+            lastSyncedUserStateHashRef.current = remoteHash;
+
+            if (currentActive && currentActive.id !== activeBinderIdRef.current) {
+              skipNextDebounceRef.current = true;
+              setActiveBinderId(currentActive.id);
+              setSlots(parseBinderText(currentActive.listText));
+            }
+            setTrayCards(hydratedTray);
+          },
+          onError: (err) => {
+            if (cancelled) return;
+            setSyncStatus('error');
+            setSyncError(err.message);
+          },
+        });
+      })
+      .catch((err) => {
+        if (cancelled) return;
+        setSyncStatus('error');
+        setSyncError(err instanceof Error ? err.message : String(err));
+      });
+
+    return () => {
+      cancelled = true;
+      if (unsubSnapshot) unsubSnapshot();
+    };
+  }, [authReady, uid, applyCloudSnapshot, hydrateTrayFromCompact]);
+
+  // Debounced Cloud Save (>= 1.2s, skipping no-op writes for quota efficiency)
+  React.useEffect(() => {
+    if (!authReady || !uid || !initialCloudLoadedRef.current) return;
+
+    const dirtyBinders = binders.filter(
+      (b) => lastSyncedBinderHashesRef.current.get(b.id) !== getBinderSyncHash(b),
+    );
+    const currentUserStateHash = getUserStateSyncHash(activeBinder.id, trayCards);
+    const isUserStateDirty = currentUserStateHash !== lastSyncedUserStateHashRef.current;
+
+    if (dirtyBinders.length === 0 && !isUserStateDirty) return;
+
+    hasPendingCloudUploadRef.current = true;
+    setSyncStatus('syncing');
+
+    if (cloudWriteTimerRef.current !== null) {
+      window.clearTimeout(cloudWriteTimerRef.current);
+    }
+
+    cloudWriteTimerRef.current = window.setTimeout(async () => {
+      cloudWriteTimerRef.current = null;
+      try {
+        for (const binder of dirtyBinders) {
+          const isNew = !knownCloudBinderIdsRef.current.has(binder.id);
+          await saveBinderToCloud(uid, binder, isNew);
+          knownCloudBinderIdsRef.current.add(binder.id);
+          lastSyncedBinderHashesRef.current.set(binder.id, getBinderSyncHash(binder));
+        }
+
+        if (isUserStateDirty) {
+          const isNewUserDoc = !hasCloudUserDocRef.current;
+          await saveUserStateToCloud(uid, activeBinder.id, trayCards, isNewUserDoc);
+          hasCloudUserDocRef.current = true;
+          lastSyncedUserStateHashRef.current = currentUserStateHash;
+        }
+
+        hasPendingCloudUploadRef.current = false;
+        setSyncStatus('synced');
+        setSyncError(null);
+      } catch (err) {
+        hasPendingCloudUploadRef.current = false;
+        setSyncStatus('error');
+        setSyncError(err instanceof Error ? err.message : String(err));
+      }
+    }, 1200);
+
+    return () => {
+      if (cloudWriteTimerRef.current !== null) {
+        window.clearTimeout(cloudWriteTimerRef.current);
+        cloudWriteTimerRef.current = null;
+      }
+    };
+  }, [authReady, uid, binders, activeBinder.id, trayCards]);
 
   const updateActiveBinder = React.useCallback(
     (patch: Partial<Pick<BinderRecord, 'name' | 'size' | 'language' | 'listText'>>) => {
@@ -666,6 +1019,87 @@ export default function App() {
       setFilter('all');
     }
     setBinders(remaining);
+
+    if (currentUser && knownCloudBinderIdsRef.current.has(binderId)) {
+      knownCloudBinderIdsRef.current.delete(binderId);
+      lastSyncedBinderHashesRef.current.delete(binderId);
+      void deleteBinderFromCloud(currentUser.uid, binderId).catch((err) => {
+        setSyncStatus('error');
+        setSyncError(err instanceof Error ? err.message : String(err));
+      });
+    }
+  };
+
+  const handleSignInGoogle = async () => {
+    setIsSigningIn(true);
+    setAuthError(null);
+    try {
+      await signInWithGoogle();
+      setIsAuthModalOpen(false);
+    } catch (err) {
+      setAuthError(formatFirebaseAuthError(err));
+    } finally {
+      setIsSigningIn(false);
+    }
+  };
+
+  const handleSignOut = async () => {
+    try {
+      await signOutUser();
+      setIsAuthModalOpen(false);
+    } catch (err) {
+      setAuthError(formatFirebaseAuthError(err));
+    }
+  };
+
+  const handleForceSyncUpload = async () => {
+    if (!currentUser) return;
+    setSyncStatus('syncing');
+    setSyncError(null);
+    try {
+      await uploadLocalBindersBatch(
+        currentUser.uid,
+        binders,
+        activeBinder.id,
+        trayCards,
+        hasCloudUserDocRef.current,
+      );
+      const nextHashes = new Map<string, string>();
+      const nextIds = new Set<string>();
+      binders.forEach((b) => {
+        nextIds.add(b.id);
+        nextHashes.set(b.id, getBinderSyncHash(b));
+      });
+      knownCloudBinderIdsRef.current = nextIds;
+      lastSyncedBinderHashesRef.current = nextHashes;
+      hasCloudUserDocRef.current = true;
+      lastSyncedUserStateHashRef.current = getUserStateSyncHash(activeBinder.id, trayCards);
+      setSyncStatus('synced');
+    } catch (err) {
+      setSyncStatus('error');
+      setSyncError(err instanceof Error ? err.message : String(err));
+    }
+  };
+
+  const handleForceSyncDownload = async () => {
+    if (!currentUser) return;
+    setSyncStatus('syncing');
+    setSyncError(null);
+    try {
+      const snapshot = await loadCloudBindersSnapshot(currentUser.uid);
+      if (snapshot.binders.length > 0) {
+        applyCloudSnapshot(
+          snapshot.binders,
+          snapshot.activeBinderId,
+          snapshot.trayCards,
+          snapshot.hasUserStateDoc,
+        );
+      }
+      setSyncStatus('synced');
+    } catch (err) {
+      setSyncStatus('error');
+      setSyncError(err instanceof Error ? err.message : String(err));
+    }
   };
 
   const handleChangeGridSize = (nextSize: BinderGridSize) => {
@@ -825,8 +1259,57 @@ export default function App() {
           </button>
         </nav>
 
-        {/* Zone 3: Theme Toggle (Noite/Dia) + Primary Action */}
-        <div className="flex items-center gap-2 shrink-0">
+        {/* Zone 3: Account Sync + Theme Toggle (Noite/Dia) + Primary Action */}
+        <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
+          <button
+            type="button"
+            onClick={() => setIsAuthModalOpen(true)}
+            title={
+              currentUser
+                ? `Conta conectada: ${currentUser.email ?? currentUser.displayName ?? ''}`
+                : 'Entrar com Google para salvar pastas na nuvem'
+            }
+            aria-label={currentUser ? 'Conta e sincronização na nuvem' : 'Entrar com Google'}
+            className={`inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 sm:py-2 rounded-lg border text-xs font-medium transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+              currentUser
+                ? 'bg-emerald-500/10 hover:bg-emerald-500/20 border-emerald-500/30 text-emerald-700 dark:text-emerald-300'
+                : 'bg-slate-100 hover:bg-slate-200 dark:bg-white/[0.06] dark:hover:bg-white/[0.12] text-slate-700 dark:text-slate-200 border-slate-300 dark:border-white/10'
+            }`}
+          >
+            {currentUser ? (
+              <>
+                {currentUser.photoURL ? (
+                  <img
+                    src={currentUser.photoURL}
+                    alt=""
+                    referrerPolicy="no-referrer"
+                    className="w-4 h-4 rounded-full object-cover shrink-0"
+                  />
+                ) : (
+                  <Cloud className="w-4 h-4 shrink-0" />
+                )}
+                <span className="hidden md:inline max-w-[110px] truncate">
+                  {memberProfile?.nickname || currentUser.displayName?.split(' ')[0] || 'Conta'}
+                </span>
+                <span
+                  aria-hidden="true"
+                  className={`w-1.5 h-1.5 rounded-full shrink-0 ${
+                    syncStatus === 'error'
+                      ? 'bg-rose-500'
+                      : syncStatus === 'syncing'
+                      ? 'bg-amber-400 animate-pulse'
+                      : 'bg-emerald-500'
+                  }`}
+                />
+              </>
+            ) : (
+              <>
+                <LogIn className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400 shrink-0" />
+                <span>Entrar</span>
+              </>
+            )}
+          </button>
+
           <button
             type="button"
             onClick={() => setTheme((prev) => (prev === 'dark' ? 'light' : 'dark'))}
@@ -1250,6 +1733,23 @@ export default function App() {
         onClose={() => setIsMissingLinksOpen(false)}
         binderName={activeBinder.name}
         missingSlots={missingSlotsList}
+      />
+
+      {/* Google Login & Firebase Cloud Sync Modal */}
+      <AuthModal
+        isOpen={isAuthModalOpen}
+        onClose={() => setIsAuthModalOpen(false)}
+        user={currentUser}
+        memberProfile={memberProfile}
+        syncStatus={syncStatus}
+        syncError={syncError}
+        authError={authError}
+        isSigningIn={isSigningIn}
+        binderCount={binders.length}
+        onSignInGoogle={handleSignInGoogle}
+        onSignOut={handleSignOut}
+        onForceSyncUpload={handleForceSyncUpload}
+        onForceSyncDownload={handleForceSyncDownload}
       />
     </div>
   );

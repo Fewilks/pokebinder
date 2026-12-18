@@ -1,0 +1,228 @@
+{
+  "entities": {
+    "Member": {
+      "title": "Member",
+      "description": "Represents a Spirits team player/member profile",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "description": "The UID of the user or member ID", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "description": "The full name of the member", "minLength": 1, "maxLength": 120 },
+        "role": { "type": "string", "enum": ["pokeball", "greatball", "ultraball", "masterball", "Premium ball"], "description": "The rank ball or staff status of the member" },
+        "nickname": { "type": "string", "description": "The in-game nickname", "minLength": 1, "maxLength": 80 },
+        "avatarSprite": { "type": "string", "description": "The Pokémon representative avatar sprite name", "maxLength": 120 },
+        "wins": { "type": "integer", "description": "Number of tournament wins" },
+        "losses": { "type": "integer", "description": "Number of tournament losses" },
+        "draws": { "type": "integer", "description": "Number of tournament draws" },
+        "favoriteCard": { "type": "string", "description": "The user's favorite physical card", "maxLength": 120 },
+        "favoriteCardImage": { "type": "string", "description": "High-res TCG image URL of the favorite card", "maxLength": 500 },
+        "joinDate": { "type": "string", "description": "The date the member joined the team (YYYY-MM-DD)", "maxLength": 32 }
+      },
+      "required": ["id", "name", "role", "nickname", "avatarSprite", "wins", "losses", "draws", "joinDate"]
+    },
+    "CardItem": {
+      "title": "CardItem",
+      "description": "Represents a card in the shared team binder collection",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "description": "Unique ID of the physical card instance", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "description": "Name of the card", "minLength": 1, "maxLength": 120 },
+        "imageUrl": { "type": "string", "description": "Image URL of the card", "maxLength": 500 },
+        "setCode": { "type": "string", "description": "The set code of the card", "maxLength": 32 },
+        "setName": { "type": "string", "description": "The set name of the card", "maxLength": 120 },
+        "setNumber": { "type": "string", "description": "The collector number in the set", "maxLength": 32 },
+        "quantity": { "type": "integer", "description": "Quantity owned" },
+        "ownerId": { "type": "string", "description": "The member's ID who owns the card", "maxLength": 128 },
+        "ownerName": { "type": "string", "description": "The member's name who owns the card", "maxLength": 120 },
+        "isLendable": { "type": "boolean", "description": "Whether this card is available for loaning" },
+        "lentToUserId": { "type": "string", "description": "ID of the borrower if currently lent, otherwise null", "maxLength": 128 },
+        "lentToUserName": { "type": "string", "description": "Name of the borrower if currently lent, otherwise null", "maxLength": 120 },
+        "createdAt": { "type": "string", "description": "The record creation timestamp", "maxLength": 64 }
+      },
+      "required": ["id", "name", "imageUrl", "setCode", "setName", "setNumber", "quantity", "ownerId", "ownerName", "isLendable"]
+    },
+    "LoanRecord": {
+      "title": "LoanRecord",
+      "description": "Represents a loan transaction of a shared card between players",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "description": "Unique transaction ID", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "cardId": { "type": "string", "description": "The card's unique ID being lent", "maxLength": 128 },
+        "cardName": { "type": "string", "description": "The name of the card", "maxLength": 120 },
+        "cardImageUrl": { "type": "string", "description": "The image URL of the card", "maxLength": 500 },
+        "ownerId": { "type": "string", "description": "Owner of the card", "maxLength": 128 },
+        "ownerName": { "type": "string", "description": "Owner's display name", "maxLength": 120 },
+        "borrowerId": { "type": "string", "description": "Borrower's member ID", "maxLength": 128 },
+        "borrowerName": { "type": "string", "description": "Borrower's display name", "maxLength": 120 },
+        "quantity": { "type": "integer", "description": "Number of copies lent" },
+        "status": { "type": "string", "enum": ["pending", "active", "returned", "rejected"], "description": "The current loan state" },
+        "requestedAt": { "type": "string", "description": "The loan request timestamp", "maxLength": 64 },
+        "loanedAt": { "type": "string", "description": "The physical loan acceptance timestamp", "maxLength": 64 },
+        "returnedAt": { "type": "string", "description": "The return timestamp", "maxLength": 64 }
+      },
+      "required": ["id", "cardId", "cardName", "ownerId", "ownerName", "borrowerId", "borrowerName", "quantity", "status", "requestedAt"]
+    },
+    "MatchRecord": {
+      "title": "MatchRecord",
+      "description": "Represents a physical/digital match played by a team member",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "description": "Unique match log ID", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "player1Id": { "type": "string", "description": "Logged-in player ID (must be a team member)", "maxLength": 128 },
+        "player1Name": { "type": "string", "description": "Player 1 name", "maxLength": 120 },
+        "player1Sprite": { "type": "string", "description": "Player 1 avatar sprite", "maxLength": 120 },
+        "player2Name": { "type": "string", "description": "Opponent name", "maxLength": 120 },
+        "player2IsMember": { "type": "boolean", "description": "Whether opponent is another Spirits team member" },
+        "player2Id": { "type": "string", "description": "Opponent member ID if player2IsMember is true, otherwise null", "maxLength": 128 },
+        "deckName": { "type": "string", "description": "Deck used by Player 1", "maxLength": 120 },
+        "deckArchetype": { "type": "string", "description": "Deck archetype used by Player 1", "maxLength": 120 },
+        "opponentDeck": { "type": "string", "description": "Deck used by the opponent", "maxLength": 120 },
+        "format": { "type": "string", "description": "Match format (e.g., MD1, MD3)", "maxLength": 32 },
+        "result": { "type": "string", "enum": ["win", "loss", "draw"], "description": "Match result for Player 1" },
+        "score": { "type": "string", "description": "Detailed match score (e.g., 2-1)", "maxLength": 32 },
+        "playedAt": { "type": "string", "description": "Date/time match was played", "maxLength": 64 },
+        "notes": { "type": "string", "description": "Tactical notes or description of the match", "maxLength": 2000 }
+      },
+      "required": ["id", "player1Id", "player1Name", "player2Name", "player2IsMember", "deckName", "deckArchetype", "opponentDeck", "format", "result", "score", "playedAt"]
+    },
+    "DeckRecord": {
+      "title": "DeckRecord",
+      "description": "Represents a shared team deck list",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "description": "Unique deck registration ID", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "userId": { "type": "string", "description": "Creator/owner member ID", "maxLength": 128 },
+        "userName": { "type": "string", "description": "Creator's name", "maxLength": 120 },
+        "deckName": { "type": "string", "description": "Name of the deck", "maxLength": 120 },
+        "archetype": { "type": "string", "description": "Deck archetype", "maxLength": 120 },
+        "pokemon1": { "type": "string", "description": "Primary Pokemon identifying the archetype", "maxLength": 80 },
+        "pokemon2": { "type": "string", "description": "Secondary Pokemon identifying the archetype (optional)", "maxLength": 80 },
+        "rawList": { "type": "string", "description": "Raw copy-pasted decklist text", "maxLength": 15000 },
+        "parsedCards": { "type": "array", "description": "Parsed card items with counts and categories" },
+        "createdAt": { "type": "string", "description": "Deck registry creation timestamp", "maxLength": 64 }
+      },
+      "required": ["id", "userId", "userName", "deckName", "archetype", "rawList", "createdAt"]
+    },
+    "TrainerLog": {
+      "title": "TrainerLog",
+      "description": "Represents an imported PTCGL battle log with full turn-by-turn breakdown and stats",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "description": "Unique log ID", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "userId": { "type": "string", "description": "Owner member ID", "maxLength": 128 },
+        "player1Name": { "type": "string", "description": "Player 1 name", "maxLength": 120 },
+        "player2Name": { "type": "string", "description": "Opponent player name", "maxLength": 120 },
+        "playerDeckArchetype": { "type": "string", "description": "Archetype used by player 1", "maxLength": 120 },
+        "opponentDeckArchetype": { "type": "string", "description": "Archetype used by opponent", "maxLength": 120 },
+        "result": { "type": "string", "enum": ["win", "loss", "draw"], "description": "Battle outcome" },
+        "wentFirst": { "type": "boolean", "description": "Whether player 1 went first" },
+        "totalTurns": { "type": "integer", "description": "Total turns played" },
+        "p1PrizesTaken": { "type": "integer", "description": "Prizes taken by player 1" },
+        "p2PrizesTaken": { "type": "integer", "description": "Prizes taken by opponent" },
+        "format": { "type": "string", "description": "Game format", "maxLength": 32 },
+        "date": { "type": "string", "description": "Date of match", "maxLength": 64 },
+        "rawLog": { "type": "string", "description": "Raw battle log text", "maxLength": 100000 },
+        "turns": { "type": "array", "description": "Turn-by-turn snapshots" }
+      },
+      "required": ["id", "userId", "player1Name", "player2Name", "playerDeckArchetype", "opponentDeckArchetype", "result", "wentFirst", "totalTurns", "date", "rawLog"]
+    },
+    "Tournament": {
+      "title": "Tournament",
+      "description": "Represents an upcoming or past Pokemon TCG tournament in nearby cities",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "description": "Unique tournament ID", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "description": "Title/name of the championship", "maxLength": 160 },
+        "storeName": { "type": "string", "description": "Name of the host store", "maxLength": 120 },
+        "city": { "type": "string", "description": "City where the event will take place", "maxLength": 100 },
+        "state": { "type": "string", "description": "State/UF acronym", "maxLength": 16 },
+        "address": { "type": "string", "description": "Physical street address", "maxLength": 240 },
+        "date": { "type": "string", "description": "Tournament date (YYYY-MM-DD)", "maxLength": 32 },
+        "time": { "type": "string", "description": "Tournament start time (HH:MM)", "maxLength": 16 },
+        "format": { "type": "string", "description": "TCG format (Standard, Expanded, etc.)", "maxLength": 64 },
+        "tier": { "type": "string", "description": "Tier (Desafio de Liga, Copa de Liga, Regional, etc.)", "maxLength": 64 },
+        "entryFee": { "type": "string", "description": "Registration cost or fee description", "maxLength": 120 },
+        "prizes": { "type": "string", "description": "Prizes description", "maxLength": 500 },
+        "websiteUrl": { "type": "string", "description": "Official store website or event link", "maxLength": 500 },
+        "instagramUrl": { "type": "string", "description": "Store Instagram profile link or handle", "maxLength": 500 },
+        "registrationUrl": { "type": "string", "description": "Reservation or direct registration link", "maxLength": 500 },
+        "reservationNotes": { "type": "string", "description": "Important reservation notes and instructions", "maxLength": 1000 },
+        "maxSpots": { "type": "integer", "description": "Maximum player spots available" },
+        "spotsStatus": { "type": "string", "enum": ["open", "limited", "soldout", "ended"], "description": "Spots availability status" },
+        "confirmedMemberIds": { "type": "array", "description": "List of Spirits team member UIDs attending" },
+        "confirmedMemberNames": { "type": "array", "description": "List of Spirits team member names attending" },
+        "notes": { "type": "string", "description": "Decklist requirements, rules, schedule details", "maxLength": 2000 },
+        "createdById": { "type": "string", "description": "Member UID who created the record", "maxLength": 128 },
+        "createdByName": { "type": "string", "description": "Member name who created the record", "maxLength": 120 },
+        "createdAt": { "type": "string", "description": "Creation timestamp", "maxLength": 64 }
+      },
+      "required": ["id", "name", "storeName", "city", "date", "format", "createdAt"]
+    },
+    "PokebinderUserState": {
+      "title": "PokebinderUserState",
+      "description": "Stores a signed-in user's active pokebinder selection and compact staging tray state across devices",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Firebase Auth UID of the binder owner", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "activeBinderId": { "type": "string", "description": "Currently selected binder document ID", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "trayCards": { "type": "array", "description": "Compact list of up to 50 staged tray items awaiting placement" },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Creation server timestamp" },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Last update server timestamp" }
+      },
+      "required": ["userId", "activeBinderId", "trayCards", "createdAt", "updatedAt"]
+    },
+    "PokebinderBinder": {
+      "title": "PokebinderBinder",
+      "description": "Stores an individual pokebinder folder synchronized across devices for the owning user",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "description": "Unique binder ID", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerId": { "type": "string", "description": "Firebase Auth UID of the binder owner", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "description": "Display name of the binder", "minLength": 1, "maxLength": 100 },
+        "size": { "type": "string", "enum": ["2x2", "3x3", "4x3", "4x4"], "description": "Grid layout size per binder sheet" },
+        "language": { "type": "string", "enum": ["pt", "en", "es", "ja"], "description": "Preferred card language for this binder" },
+        "listText": { "type": "string", "description": "Line-based card list backing the binder", "maxLength": 100000 },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Creation server timestamp" },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Last update server timestamp" }
+      },
+      "required": ["id", "ownerId", "name", "size", "language", "listText", "createdAt", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "members/{memberId}": {
+      "schema": "Member",
+      "description": "The team roster profiles"
+    },
+    "collection/{cardId}": {
+      "schema": "CardItem",
+      "description": "The collective card binder pool"
+    },
+    "loans/{loanId}": {
+      "schema": "LoanRecord",
+      "description": "Player card loan transactions"
+    },
+    "matches/{matchId}": {
+      "schema": "MatchRecord",
+      "description": "Logged tournament/training matches"
+    },
+    "decks/{deckId}": {
+      "schema": "DeckRecord",
+      "description": "Shared deck lists built by members"
+    },
+    "trainer_logs/{logId}": {
+      "schema": "TrainerLog",
+      "description": "Imported Pokémon TCG Live battle logs and replays"
+    },
+    "tournaments/{tournamentId}": {
+      "schema": "Tournament",
+      "description": "Championships and tournaments in nearby cities with reservations and countdown alerts"
+    },
+    "pokebinder_users/{userId}": {
+      "schema": "PokebinderUserState",
+      "description": "Private per-user pokebinder workspace state synced across devices"
+    },
+    "pokebinder_users/{userId}/binders/{binderId}": {
+      "schema": "PokebinderBinder",
+      "description": "Private per-user pokebinder folders synced across devices"
+    }
+  }
+}

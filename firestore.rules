@@ -1,0 +1,410 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // ---------------------------------------------------------
+    // Global Hardened Helpers
+    // ---------------------------------------------------------
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isEmailVerified() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isAdmin() {
+      return isEmailVerified() && (
+        request.auth.token.email == 'marketing@consigacredi.com.br' ||
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+      );
+    }
+
+    function isTeamMember() {
+      return isEmailVerified() && exists(/databases/$(database)/documents/members/$(request.auth.uid));
+    }
+
+    // ---------------------------------------------------------
+    // Pokebinder Validation Helpers
+    // ---------------------------------------------------------
+    function isValidPokebinderUserState(data, uid) {
+      return data.keys().hasAll(['userId', 'activeBinderId', 'trayCards', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['userId', 'activeBinderId', 'trayCards', 'createdAt', 'updatedAt'])
+        && isValidId(data.userId)
+        && data.userId == uid
+        && (data.activeBinderId == '' || isValidId(data.activeBinderId))
+        && data.trayCards is list
+        && data.trayCards.size() <= 50
+        && (data.trayCards.size() == 0 || (
+          data.trayCards[0] is map
+          && data.trayCards[0].keys().hasOnly(['uid', 'line', 'cacheKey', 'isMissing'])
+        ))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidPokebinderBinder(data, uid, binderId) {
+      return data.keys().hasAll(['id', 'ownerId', 'name', 'size', 'language', 'listText', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'ownerId', 'name', 'size', 'language', 'listText', 'createdAt', 'updatedAt'])
+        && isValidId(data.id)
+        && data.id == binderId
+        && isValidId(data.ownerId)
+        && data.ownerId == uid
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 100
+        && data.size in ['2x2', '3x3', '4x3', '4x4']
+        && data.language in ['pt', 'en', 'es', 'ja']
+        && data.listText is string && data.listText.size() <= 100000
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    // ---------------------------------------------------------
+    // Team Spirits Validation Helpers
+    // ---------------------------------------------------------
+    function isValidMember(data, memberId) {
+      return data.keys().hasAll(['id', 'name', 'role', 'nickname', 'avatarSprite', 'wins', 'losses', 'draws', 'joinDate'])
+        && data.keys().hasOnly(['id', 'name', 'role', 'nickname', 'avatarSprite', 'wins', 'losses', 'draws', 'favoriteCard', 'favoriteCardImage', 'joinDate'])
+        && isValidId(data.id) && data.id == memberId
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 120
+        && data.role in ['pokeball', 'greatball', 'ultraball', 'masterball', 'Premium ball']
+        && data.nickname is string && data.nickname.size() >= 1 && data.nickname.size() <= 80
+        && data.avatarSprite is string && data.avatarSprite.size() <= 120
+        && data.wins is int && data.wins >= 0
+        && data.losses is int && data.losses >= 0
+        && data.draws is int && data.draws >= 0
+        && data.joinDate is string && data.joinDate.size() <= 32
+        && (!data.keys().hasAny(['favoriteCard']) || (data.favoriteCard is string && data.favoriteCard.size() <= 120))
+        && (!data.keys().hasAny(['favoriteCardImage']) || (data.favoriteCardImage is string && data.favoriteCardImage.size() <= 500));
+    }
+
+    function isValidCardItem(data, cardId) {
+      return data.keys().hasAll(['id', 'name', 'imageUrl', 'setCode', 'setName', 'setNumber', 'quantity', 'ownerId', 'ownerName', 'isLendable'])
+        && data.keys().hasOnly(['id', 'name', 'imageUrl', 'setCode', 'setName', 'setNumber', 'quantity', 'ownerId', 'ownerName', 'isLendable', 'lentToUserId', 'lentToUserName', 'createdAt'])
+        && isValidId(data.id) && data.id == cardId
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 120
+        && data.imageUrl is string && data.imageUrl.size() <= 500
+        && data.setCode is string && data.setCode.size() <= 32
+        && data.setName is string && data.setName.size() <= 120
+        && data.setNumber is string && data.setNumber.size() <= 32
+        && data.quantity is int && data.quantity >= 0
+        && isValidId(data.ownerId)
+        && data.ownerName is string && data.ownerName.size() <= 120
+        && data.isLendable is bool
+        && (!data.keys().hasAny(['lentToUserId']) || data.lentToUserId == null || (data.lentToUserId is string && data.lentToUserId.size() <= 128))
+        && (!data.keys().hasAny(['lentToUserName']) || data.lentToUserName == null || (data.lentToUserName is string && data.lentToUserName.size() <= 120))
+        && (!data.keys().hasAny(['createdAt']) || (data.createdAt is string && data.createdAt.size() <= 64));
+    }
+
+    function isValidLoanRecord(data, loanId) {
+      return data.keys().hasAll(['id', 'cardId', 'cardName', 'ownerId', 'ownerName', 'borrowerId', 'borrowerName', 'quantity', 'status', 'requestedAt'])
+        && data.keys().hasOnly(['id', 'cardId', 'cardName', 'cardImageUrl', 'ownerId', 'ownerName', 'borrowerId', 'borrowerName', 'quantity', 'status', 'requestedAt', 'loanedAt', 'returnedAt'])
+        && isValidId(data.id) && data.id == loanId
+        && isValidId(data.cardId)
+        && data.cardName is string && data.cardName.size() <= 120
+        && (!data.keys().hasAny(['cardImageUrl']) || (data.cardImageUrl is string && data.cardImageUrl.size() <= 500))
+        && isValidId(data.ownerId)
+        && data.ownerName is string && data.ownerName.size() <= 120
+        && isValidId(data.borrowerId)
+        && data.borrowerName is string && data.borrowerName.size() <= 120
+        && data.quantity is int && data.quantity >= 1
+        && data.status in ['pending', 'active', 'returned', 'rejected']
+        && data.requestedAt is string && data.requestedAt.size() <= 64
+        && (!data.keys().hasAny(['loanedAt']) || (data.loanedAt is string && data.loanedAt.size() <= 64))
+        && (!data.keys().hasAny(['returnedAt']) || (data.returnedAt is string && data.returnedAt.size() <= 64));
+    }
+
+    function isValidMatchRecord(data, matchId) {
+      return data.keys().hasAll(['id', 'player1Id', 'player1Name', 'player2Name', 'player2IsMember', 'deckName', 'deckArchetype', 'opponentDeck', 'format', 'result', 'score', 'playedAt'])
+        && data.keys().hasOnly(['id', 'player1Id', 'player1Name', 'player1Sprite', 'player2Name', 'player2IsMember', 'player2Id', 'deckName', 'deckArchetype', 'opponentDeck', 'format', 'result', 'score', 'playedAt', 'notes'])
+        && isValidId(data.id) && data.id == matchId
+        && isValidId(data.player1Id)
+        && data.player1Name is string && data.player1Name.size() <= 120
+        && (!data.keys().hasAny(['player1Sprite']) || (data.player1Sprite is string && data.player1Sprite.size() <= 120))
+        && data.player2Name is string && data.player2Name.size() <= 120
+        && data.player2IsMember is bool
+        && (!data.keys().hasAny(['player2Id']) || data.player2Id == null || (data.player2Id is string && data.player2Id.size() <= 128))
+        && data.deckName is string && data.deckName.size() <= 120
+        && data.deckArchetype is string && data.deckArchetype.size() <= 120
+        && data.opponentDeck is string && data.opponentDeck.size() <= 120
+        && data.format is string && data.format.size() <= 32
+        && data.result in ['win', 'loss', 'draw']
+        && data.score is string && data.score.size() <= 32
+        && data.playedAt is string && data.playedAt.size() <= 64
+        && (!data.keys().hasAny(['notes']) || (data.notes is string && data.notes.size() <= 2000));
+    }
+
+    function isValidDeckRecord(data, deckId) {
+      return data.keys().hasAll(['id', 'userId', 'userName', 'deckName', 'archetype', 'rawList', 'createdAt'])
+        && data.keys().hasOnly(['id', 'userId', 'userName', 'deckName', 'archetype', 'pokemon1', 'pokemon2', 'rawList', 'parsedCards', 'createdAt'])
+        && isValidId(data.id) && data.id == deckId
+        && isValidId(data.userId)
+        && data.userName is string && data.userName.size() <= 120
+        && data.deckName is string && data.deckName.size() <= 120
+        && data.archetype is string && data.archetype.size() <= 120
+        && (!data.keys().hasAny(['pokemon1']) || (data.pokemon1 is string && data.pokemon1.size() <= 80))
+        && (!data.keys().hasAny(['pokemon2']) || (data.pokemon2 is string && data.pokemon2.size() <= 80))
+        && data.rawList is string && data.rawList.size() <= 15000
+        && (!data.keys().hasAny(['parsedCards']) || (data.parsedCards is list && data.parsedCards.size() <= 100))
+        && data.createdAt is string && data.createdAt.size() <= 64;
+    }
+
+    function isValidTrainerLog(data, logId) {
+      return data.keys().hasAll(['id', 'userId', 'player1Name', 'player2Name', 'playerDeckArchetype', 'opponentDeckArchetype', 'result', 'wentFirst', 'totalTurns', 'date', 'rawLog'])
+        && data.keys().hasOnly(['id', 'userId', 'player1Name', 'player2Name', 'playerDeckArchetype', 'opponentDeckArchetype', 'result', 'wentFirst', 'totalTurns', 'p1PrizesTaken', 'p2PrizesTaken', 'format', 'date', 'rawLog', 'turns'])
+        && isValidId(data.id) && data.id == logId
+        && isValidId(data.userId)
+        && data.player1Name is string && data.player1Name.size() <= 120
+        && data.player2Name is string && data.player2Name.size() <= 120
+        && data.playerDeckArchetype is string && data.playerDeckArchetype.size() <= 120
+        && data.opponentDeckArchetype is string && data.opponentDeckArchetype.size() <= 120
+        && data.result in ['win', 'loss', 'draw']
+        && data.wentFirst is bool
+        && data.totalTurns is int && data.totalTurns >= 0
+        && (!data.keys().hasAny(['p1PrizesTaken']) || (data.p1PrizesTaken is int && data.p1PrizesTaken >= 0 && data.p1PrizesTaken <= 6))
+        && (!data.keys().hasAny(['p2PrizesTaken']) || (data.p2PrizesTaken is int && data.p2PrizesTaken >= 0 && data.p2PrizesTaken <= 6))
+        && (!data.keys().hasAny(['format']) || (data.format is string && data.format.size() <= 32))
+        && data.date is string && data.date.size() <= 64
+        && data.rawLog is string && data.rawLog.size() <= 100000
+        && (!data.keys().hasAny(['turns']) || (data.turns is list && data.turns.size() <= 100));
+    }
+
+    function isValidTournament(data, tournamentId) {
+      return data.keys().hasAll(['id', 'name', 'storeName', 'city', 'date', 'format', 'createdAt'])
+        && data.keys().hasOnly(['id', 'name', 'storeName', 'city', 'state', 'address', 'date', 'time', 'format', 'tier', 'entryFee', 'prizes', 'websiteUrl', 'instagramUrl', 'registrationUrl', 'reservationNotes', 'maxSpots', 'spotsStatus', 'confirmedMemberIds', 'confirmedMemberNames', 'notes', 'createdById', 'createdByName', 'createdAt'])
+        && isValidId(data.id) && data.id == tournamentId
+        && data.name is string && data.name.size() <= 160
+        && data.storeName is string && data.storeName.size() <= 120
+        && data.city is string && data.city.size() <= 100
+        && (!data.keys().hasAny(['state']) || (data.state is string && data.state.size() <= 16))
+        && (!data.keys().hasAny(['address']) || (data.address is string && data.address.size() <= 240))
+        && data.date is string && data.date.size() <= 32
+        && (!data.keys().hasAny(['time']) || (data.time is string && data.time.size() <= 16))
+        && data.format is string && data.format.size() <= 64
+        && (!data.keys().hasAny(['tier']) || (data.tier is string && data.tier.size() <= 64))
+        && (!data.keys().hasAny(['entryFee']) || (data.entryFee is string && data.entryFee.size() <= 120))
+        && (!data.keys().hasAny(['prizes']) || (data.prizes is string && data.prizes.size() <= 500))
+        && (!data.keys().hasAny(['websiteUrl']) || (data.websiteUrl is string && data.websiteUrl.size() <= 500))
+        && (!data.keys().hasAny(['instagramUrl']) || (data.instagramUrl is string && data.instagramUrl.size() <= 500))
+        && (!data.keys().hasAny(['registrationUrl']) || (data.registrationUrl is string && data.registrationUrl.size() <= 500))
+        && (!data.keys().hasAny(['reservationNotes']) || (data.reservationNotes is string && data.reservationNotes.size() <= 1000))
+        && (!data.keys().hasAny(['maxSpots']) || (data.maxSpots is int && data.maxSpots >= 0))
+        && (!data.keys().hasAny(['spotsStatus']) || data.spotsStatus in ['open', 'limited', 'soldout', 'ended'])
+        && (!data.keys().hasAny(['confirmedMemberIds']) || (data.confirmedMemberIds is list && data.confirmedMemberIds.size() <= 50))
+        && (!data.keys().hasAny(['confirmedMemberNames']) || (data.confirmedMemberNames is list && data.confirmedMemberNames.size() <= 50))
+        && (!data.keys().hasAny(['notes']) || (data.notes is string && data.notes.size() <= 2000))
+        && (!data.keys().hasAny(['createdById']) || isValidId(data.createdById))
+        && (!data.keys().hasAny(['createdByName']) || (data.createdByName is string && data.createdByName.size() <= 120))
+        && data.createdAt is string && data.createdAt.size() <= 64;
+    }
+
+    // ---------------------------------------------------------
+    // Pokebinder Cloud Sync Collections (Private Per User)
+    // ---------------------------------------------------------
+    match /pokebinder_users/{userId} {
+      allow get: if isSignedIn() && isValidId(userId) && request.auth.uid == userId;
+      allow list: if isSignedIn() && existing().userId == request.auth.uid;
+      allow create: if isEmailVerified()
+        && isValidId(userId)
+        && request.auth.uid == userId
+        && isValidPokebinderUserState(incoming(), userId)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isEmailVerified()
+        && isValidId(userId)
+        && request.auth.uid == userId
+        && isValidPokebinderUserState(incoming(), userId)
+        && incoming().userId == existing().userId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['activeBinderId', 'trayCards', 'updatedAt']);
+      allow delete: if isEmailVerified() && isValidId(userId) && request.auth.uid == userId;
+
+      match /binders/{binderId} {
+        allow get: if isSignedIn() && isValidId(userId) && isValidId(binderId) && request.auth.uid == userId;
+        allow list: if isSignedIn() && request.auth.uid == userId && existing().ownerId == request.auth.uid;
+        allow create: if isEmailVerified()
+          && isValidId(userId)
+          && isValidId(binderId)
+          && request.auth.uid == userId
+          && isValidPokebinderBinder(incoming(), userId, binderId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time;
+        allow update: if isEmailVerified()
+          && isValidId(userId)
+          && isValidId(binderId)
+          && request.auth.uid == userId
+          && isValidPokebinderBinder(incoming(), userId, binderId)
+          && incoming().id == existing().id
+          && incoming().ownerId == existing().ownerId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly(['name', 'size', 'language', 'listText', 'updatedAt']);
+        allow delete: if isEmailVerified() && isValidId(userId) && isValidId(binderId) && request.auth.uid == userId;
+      }
+    }
+
+    // ---------------------------------------------------------
+    // Team Spirits Collections (from project blueprint)
+    // ---------------------------------------------------------
+    match /members/{memberId} {
+      allow get: if isSignedIn() && isValidId(memberId) && (request.auth.uid == memberId || isTeamMember() || isAdmin());
+      allow list: if isSignedIn() && (existing().id == request.auth.uid || isTeamMember() || isAdmin());
+      allow create: if isEmailVerified()
+        && isValidId(memberId)
+        && request.auth.uid == memberId
+        && isValidMember(incoming(), memberId)
+        && incoming().role == 'pokeball';
+      allow update: if isEmailVerified()
+        && isValidId(memberId)
+        && isValidMember(incoming(), memberId)
+        && (
+          isAdmin() ||
+          (request.auth.uid == memberId
+            && incoming().id == existing().id
+            && incoming().role == existing().role
+            && incoming().diff(existing()).affectedKeys().hasOnly(['name', 'nickname', 'avatarSprite', 'favoriteCard', 'favoriteCardImage']))
+        );
+      allow delete: if isAdmin() && isValidId(memberId);
+    }
+
+    match /collection/{cardId} {
+      allow get: if isSignedIn() && isValidId(cardId) && (existing().ownerId == request.auth.uid || isTeamMember() || isAdmin());
+      allow list: if isSignedIn() && (existing().ownerId == request.auth.uid || isTeamMember() || isAdmin());
+      allow create: if isEmailVerified()
+        && isValidId(cardId)
+        && isValidCardItem(incoming(), cardId)
+        && incoming().ownerId == request.auth.uid;
+      allow update: if isEmailVerified()
+        && isValidId(cardId)
+        && isValidCardItem(incoming(), cardId)
+        && incoming().id == existing().id
+        && incoming().ownerId == existing().ownerId
+        && (
+          isAdmin() ||
+          (existing().ownerId == request.auth.uid
+            && incoming().diff(existing()).affectedKeys().hasOnly(['name', 'imageUrl', 'setCode', 'setName', 'setNumber', 'quantity', 'isLendable', 'lentToUserId', 'lentToUserName']))
+        );
+      allow delete: if isEmailVerified() && isValidId(cardId) && (existing().ownerId == request.auth.uid || isAdmin());
+    }
+
+    match /loans/{loanId} {
+      allow get: if isSignedIn() && isValidId(loanId) && (existing().ownerId == request.auth.uid || existing().borrowerId == request.auth.uid || isAdmin());
+      allow list: if isSignedIn() && (existing().ownerId == request.auth.uid || existing().borrowerId == request.auth.uid || isAdmin());
+      allow create: if isEmailVerified()
+        && isValidId(loanId)
+        && isValidLoanRecord(incoming(), loanId)
+        && incoming().borrowerId == request.auth.uid
+        && incoming().status == 'pending';
+      allow update: if isEmailVerified()
+        && isValidId(loanId)
+        && isValidLoanRecord(incoming(), loanId)
+        && incoming().id == existing().id
+        && incoming().ownerId == existing().ownerId
+        && incoming().borrowerId == existing().borrowerId
+        && !(existing().status in ['returned', 'rejected'])
+        && (
+          isAdmin() ||
+          (existing().ownerId == request.auth.uid
+            && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'loanedAt', 'returnedAt']))
+        );
+      allow delete: if isAdmin() && isValidId(loanId);
+    }
+
+    match /matches/{matchId} {
+      allow get: if isSignedIn() && isValidId(matchId) && (existing().player1Id == request.auth.uid || existing().player2Id == request.auth.uid || isTeamMember() || isAdmin());
+      allow list: if isSignedIn() && (existing().player1Id == request.auth.uid || existing().player2Id == request.auth.uid || isTeamMember() || isAdmin());
+      allow create: if isEmailVerified()
+        && isValidId(matchId)
+        && isValidMatchRecord(incoming(), matchId)
+        && incoming().player1Id == request.auth.uid;
+      allow update: if isEmailVerified()
+        && isValidId(matchId)
+        && isValidMatchRecord(incoming(), matchId)
+        && incoming().id == existing().id
+        && incoming().player1Id == existing().player1Id
+        && (
+          isAdmin() ||
+          (existing().player1Id == request.auth.uid
+            && incoming().diff(existing()).affectedKeys().hasOnly(['deckName', 'deckArchetype', 'opponentDeck', 'format', 'result', 'score', 'notes']))
+        );
+      allow delete: if isEmailVerified() && isValidId(matchId) && (existing().player1Id == request.auth.uid || isAdmin());
+    }
+
+    match /decks/{deckId} {
+      allow get: if isSignedIn() && isValidId(deckId) && (existing().userId == request.auth.uid || isTeamMember() || isAdmin());
+      allow list: if isSignedIn() && (existing().userId == request.auth.uid || isTeamMember() || isAdmin());
+      allow create: if isEmailVerified()
+        && isValidId(deckId)
+        && isValidDeckRecord(incoming(), deckId)
+        && incoming().userId == request.auth.uid;
+      allow update: if isEmailVerified()
+        && isValidId(deckId)
+        && isValidDeckRecord(incoming(), deckId)
+        && incoming().id == existing().id
+        && incoming().userId == existing().userId
+        && (
+          isAdmin() ||
+          (existing().userId == request.auth.uid
+            && incoming().diff(existing()).affectedKeys().hasOnly(['deckName', 'archetype', 'pokemon1', 'pokemon2', 'rawList', 'parsedCards']))
+        );
+      allow delete: if isEmailVerified() && isValidId(deckId) && (existing().userId == request.auth.uid || isAdmin());
+    }
+
+    match /trainer_logs/{logId} {
+      allow get: if isSignedIn() && isValidId(logId) && (existing().userId == request.auth.uid || isTeamMember() || isAdmin());
+      allow list: if isSignedIn() && (existing().userId == request.auth.uid || isTeamMember() || isAdmin());
+      allow create: if isEmailVerified()
+        && isValidId(logId)
+        && isValidTrainerLog(incoming(), logId)
+        && incoming().userId == request.auth.uid;
+      allow update: if isEmailVerified()
+        && isValidId(logId)
+        && isValidTrainerLog(incoming(), logId)
+        && incoming().id == existing().id
+        && incoming().userId == existing().userId
+        && (
+          isAdmin() ||
+          (existing().userId == request.auth.uid
+            && incoming().diff(existing()).affectedKeys().hasOnly(['playerDeckArchetype', 'opponentDeckArchetype', 'result', 'turns']))
+        );
+      allow delete: if isEmailVerified() && isValidId(logId) && (existing().userId == request.auth.uid || isAdmin());
+    }
+
+    match /tournaments/{tournamentId} {
+      allow get: if isSignedIn() && isValidId(tournamentId) && (isTeamMember() || isAdmin() || existing().createdById == request.auth.uid);
+      allow list: if isSignedIn() && (isTeamMember() || isAdmin() || existing().createdById == request.auth.uid);
+      allow create: if isEmailVerified()
+        && isValidId(tournamentId)
+        && isValidTournament(incoming(), tournamentId)
+        && incoming().createdById == request.auth.uid;
+      allow update: if isEmailVerified()
+        && isValidId(tournamentId)
+        && isValidTournament(incoming(), tournamentId)
+        && incoming().id == existing().id
+        && (
+          isAdmin() ||
+          (existing().createdById == request.auth.uid
+            && incoming().diff(existing()).affectedKeys().hasOnly(['name', 'storeName', 'city', 'state', 'address', 'date', 'time', 'format', 'tier', 'entryFee', 'prizes', 'websiteUrl', 'instagramUrl', 'registrationUrl', 'reservationNotes', 'maxSpots', 'spotsStatus', 'confirmedMemberIds', 'confirmedMemberNames', 'notes'])) ||
+          (isTeamMember()
+            && incoming().diff(existing()).affectedKeys().hasOnly(['confirmedMemberIds', 'confirmedMemberNames']))
+        );
+      allow delete: if isEmailVerified() && isValidId(tournamentId) && (existing().createdById == request.auth.uid || isAdmin());
+    }
+  }
+}

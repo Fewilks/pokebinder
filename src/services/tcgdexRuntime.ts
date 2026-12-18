@@ -163,6 +163,10 @@ const memCardDetailCache = new Map<string, TcgdexCardDetail | null>();
 const inflightCardDetail = new Map<string, Promise<TcgdexCardDetail | null>>();
 const memGithubRawCache = new Map<string, Map<string, GithubCardMeta> | null>();
 const inflightGithubRaw = new Map<string, Promise<Map<string, GithubCardMeta> | null>>();
+const memCatalogSearchCache = new Map<
+  string,
+  { cards: TcgdexCardBrief[]; setInfo?: TcgdexSetDetail | null }
+>();
 
 const LS_PREFIX = 'tcgdex:v3:';
 const LS_SET_PREFIX = 'tcgdex:set:v3:';
@@ -730,6 +734,24 @@ export async function searchTcgdexCatalog(options: {
   const rarity = (options.rarity ?? '').trim();
   const category = options.category ?? '';
 
+  const searchCacheKey = `${lang}|${rawQuery.toLowerCase()}|${effectiveSetId.toLowerCase()}|${rarity.toLowerCase()}|${category}`;
+  const cachedResult = memCatalogSearchCache.get(searchCacheKey);
+  if (cachedResult) {
+    return cachedResult;
+  }
+
+  const saveSearchCache = (res: {
+    cards: TcgdexCardBrief[];
+    setInfo?: TcgdexSetDetail | null;
+  }) => {
+    if (memCatalogSearchCache.size >= 40) {
+      const oldestKey = memCatalogSearchCache.keys().next().value;
+      if (oldestKey !== undefined) memCatalogSearchCache.delete(oldestKey);
+    }
+    memCatalogSearchCache.set(searchCacheKey, res);
+    return res;
+  };
+
   // Fast path: specific set selected (via dropdown OR "OBF 125" / "sv3pt5 150")
   if (effectiveSetId) {
     const setDetail = await fetchTcgdexSet(effectiveSetId, lang);
@@ -760,7 +782,7 @@ export async function searchTcgdexCatalog(options: {
       filtered = filtered.filter((c) => normalizeCardLookup(c.name).includes(normQ));
     }
 
-    return { cards: filtered, setInfo: setDetail };
+    return saveSearchCache({ cards: filtered, setInfo: setDetail });
   }
 
   // Slash query with printed total (e.g. "199/165" or "4/102") -> lookup sets with matching official/total cardCount
@@ -881,10 +903,10 @@ export async function searchTcgdexCatalog(options: {
     else withoutImage.push(c);
   }
 
-  return {
+  return saveSearchCache({
     cards: [...combinedMap.values(), ...withImage, ...withoutImage],
     setInfo: null,
-  };
+  });
 }
 
 export function warmupSets(setIds: string[], lang: CardLanguage = 'en'): void {
@@ -906,6 +928,7 @@ export function clearTcgdexCache(): void {
   inflightCardDetail.clear();
   memGithubRawCache.clear();
   inflightGithubRaw.clear();
+  memCatalogSearchCache.clear();
   try {
     if (typeof localStorage !== 'undefined') {
       const keys: string[] = [];

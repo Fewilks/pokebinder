@@ -1337,13 +1337,53 @@ export default function App() {
   const handleAddCatalogCard = (card: PokemonCardData, isMissing: boolean) => {
     const line = getBinderLineForCard(card);
     const formattedLine = isMissing ? `${line} [FALTA]` : line;
-    const nextText = editorText.trim()
-      ? `${editorText.trim()}\n${formattedLine}`
-      : formattedLine;
-    const parsed = parseBinderText(nextText);
-    const addedSlot = parsed[parsed.length - 1];
+    const parsedNewSlot = parseBinderText(formattedLine)[0];
 
-    if (addedSlot && addedSlot.kind === 'card' && addedSlot.cacheKey) {
+    let targetIndex = -1;
+    if (!isCoverOpen) {
+      const spread = getBinderSpread(currentPage, totalPages, isSpreadCapable);
+      const visiblePages =
+        spread.isSpread && spread.rightPage !== null
+          ? [spread.leftPage, spread.rightPage]
+          : [spread.leftPage];
+      for (const pIdx of visiblePages) {
+        const start = pIdx * slotsPerPage;
+        const end = start + slotsPerPage;
+        for (let i = start; i < end && i < slots.length; i++) {
+          if (slots[i]?.kind === 'empty') {
+            targetIndex = i;
+            break;
+          }
+        }
+        if (targetIndex !== -1) break;
+      }
+    }
+
+    if (targetIndex === -1) {
+      targetIndex = slots.findIndex((s) => s.kind === 'empty');
+    }
+
+    const nextSlots = [...slots];
+    const resolvedIndex = targetIndex !== -1 ? targetIndex : nextSlots.length;
+    const addedSlot: BinderSlot = {
+      ...(parsedNewSlot ?? {
+        uid: `slot-add-${Date.now()}-${resolvedIndex}`,
+        kind: 'card',
+        rawLine: formattedLine,
+        cacheKey: `name:${card.name.toLowerCase()}`,
+        cardName: card.name,
+        isMissing,
+      }),
+      uid: `slot-add-${Date.now()}-${resolvedIndex}`,
+    };
+
+    if (targetIndex !== -1) {
+      nextSlots[targetIndex] = addedSlot;
+    } else {
+      nextSlots.push(addedSlot);
+    }
+
+    if (addedSlot.cacheKey) {
       primeCardCache(addedSlot.cacheKey, card, language);
       const scopedKey = getSlotCacheKey(addedSlot.cacheKey, language);
       const readyState: SlotRenderState = { status: 'success', card };
@@ -1351,13 +1391,13 @@ export default function App() {
       setCardStates((prev) => ({ ...prev, [scopedKey]: readyState }));
     }
 
-    skipNextDebounceRef.current = true;
-    setEditorText(nextText);
-    setSlots(parsed);
+    commitSlotsUpdate(nextSlots);
+    setExtraEmptyPages(0);
+    setIsCoverOpen(false);
     if ((filter === 'owned' && isMissing) || (filter === 'missing' && !isMissing)) {
       setFilter('all');
     }
-    const targetPage = Math.max(0, Math.ceil(parsed.length / slotsPerPage) - 1);
+    const targetPage = Math.floor(resolvedIndex / slotsPerPage);
     setCurrentPage(targetPage);
   };
 

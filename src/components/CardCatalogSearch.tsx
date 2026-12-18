@@ -204,9 +204,13 @@ export const CardCatalogSearch: React.FC<CardCatalogSearchProps> = ({
 
   const [results, setResults] = React.useState<PokemonCardData[]>([]);
   const [totalMatched, setTotalMatched] = React.useState(0);
+  const [hasMore, setHasMore] = React.useState(false);
+  const [nextOffset, setNextOffset] = React.useState(0);
   const [isSearching, setIsSearching] = React.useState(false);
+  const [isLoadingMore, setIsLoadingMore] = React.useState(false);
   const [hasSearched, setHasSearched] = React.useState(false);
   const [lastAddedNotice, setLastAddedNotice] = React.useState<string | null>(null);
+  const searchRequestIdRef = React.useRef(0);
 
   React.useEffect(() => {
     let cancelled = false;
@@ -241,9 +245,15 @@ export const CardCatalogSearch: React.FC<CardCatalogSearchProps> = ({
 
   React.useEffect(() => {
     const trimmed = query.trim();
+    searchRequestIdRef.current += 1;
+    const reqId = searchRequestIdRef.current;
+    setIsLoadingMore(false);
+
     if (!trimmed && !selectedSetId && !selectedRarity && !selectedCategory) {
       setResults([]);
       setTotalMatched(0);
+      setHasMore(false);
+      setNextOffset(0);
       setHasSearched(false);
       setIsSearching(false);
       return;
@@ -253,27 +263,35 @@ export const CardCatalogSearch: React.FC<CardCatalogSearchProps> = ({
     setIsSearching(true);
 
     const timer = window.setTimeout(() => {
-      searchCardsCatalog({
-        query: trimmed,
-        setId: selectedSetId,
-        rarity: selectedRarity,
-        category: selectedCategory,
-        lang: language,
-      })
+      searchCardsCatalog(
+        {
+          query: trimmed,
+          setId: selectedSetId,
+          rarity: selectedRarity,
+          category: selectedCategory,
+          lang: language,
+        },
+        40,
+        0,
+      )
         .then((res) => {
-          if (cancelled) return;
+          if (cancelled || reqId !== searchRequestIdRef.current) return;
           setResults(res.cards);
           setTotalMatched(res.totalMatched);
+          setHasMore(res.hasMore);
+          setNextOffset(res.nextOffset);
           setHasSearched(true);
         })
         .catch(() => {
-          if (cancelled) return;
+          if (cancelled || reqId !== searchRequestIdRef.current) return;
           setResults([]);
           setTotalMatched(0);
+          setHasMore(false);
+          setNextOffset(0);
           setHasSearched(true);
         })
         .finally(() => {
-          if (!cancelled) setIsSearching(false);
+          if (!cancelled && reqId === searchRequestIdRef.current) setIsSearching(false);
         });
     }, 320);
 
@@ -282,6 +300,42 @@ export const CardCatalogSearch: React.FC<CardCatalogSearchProps> = ({
       window.clearTimeout(timer);
     };
   }, [query, selectedSetId, selectedRarity, selectedCategory, language]);
+
+  const handleLoadMore = async (batchSize = 40) => {
+    if (isSearching || isLoadingMore || !hasMore) return;
+    const reqId = searchRequestIdRef.current;
+    setIsLoadingMore(true);
+
+    try {
+      const res = await searchCardsCatalog(
+        {
+          query: query.trim(),
+          setId: selectedSetId,
+          rarity: selectedRarity,
+          category: selectedCategory,
+          lang: language,
+        },
+        batchSize,
+        nextOffset,
+      );
+      if (reqId !== searchRequestIdRef.current) return;
+
+      setResults((prev) => {
+        const seen = new Set(prev.map((c) => `${c.id}-${c.language ?? language}`));
+        const incoming = res.cards.filter(
+          (c) => !seen.has(`${c.id}-${c.language ?? language}`),
+        );
+        return [...prev, ...incoming];
+      });
+      setTotalMatched(res.totalMatched);
+      setHasMore(res.hasMore);
+      setNextOffset(res.nextOffset);
+    } finally {
+      if (reqId === searchRequestIdRef.current) {
+        setIsLoadingMore(false);
+      }
+    }
+  };
 
   const handleResetFilters = () => {
     setQuery('');
@@ -446,7 +500,7 @@ export const CardCatalogSearch: React.FC<CardCatalogSearchProps> = ({
             ? 'Buscando cartas…'
             : hasSearched
             ? `${totalMatched} encontrada${totalMatched === 1 ? '' : 's'}${
-                totalMatched > results.length ? ` (exibindo ${results.length})` : ''
+                hasMore && totalMatched > results.length ? ` (exibindo ${results.length})` : ''
               }`
             : 'Explore cartas, antigas ou energias'}
         </span>
@@ -530,22 +584,68 @@ export const CardCatalogSearch: React.FC<CardCatalogSearchProps> = ({
         )}
 
         {!isSearching && results.length > 0 && (
-          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-2 gap-2.5 pb-2">
-            {results.map((card) => (
-              <SearchResultCardItem
-                key={`${card.id}-${card.language ?? language}`}
-                card={card}
-                alreadyInBinder={isCardInBinder(card)}
-                onAdd={(isMissing) => {
-                  onAddCardToBinder(card, isMissing);
-                  setLastAddedNotice(
-                    `${card.name} adicionada (${isMissing ? 'Falta' : 'Tenho'})`,
-                  );
-                }}
-                onInspect={() => onInspectCard(card)}
-              />
-            ))}
-          </div>
+          <>
+            <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-2 gap-2.5 pb-2">
+              {results.map((card) => (
+                <SearchResultCardItem
+                  key={`${card.id}-${card.language ?? language}`}
+                  card={card}
+                  alreadyInBinder={isCardInBinder(card)}
+                  onAdd={(isMissing) => {
+                    onAddCardToBinder(card, isMissing);
+                    setLastAddedNotice(
+                      `${card.name} adicionada (${isMissing ? 'Falta' : 'Tenho'})`,
+                    );
+                  }}
+                  onInspect={() => onInspectCard(card)}
+                />
+              ))}
+            </div>
+
+            {hasMore && (() => {
+              const remainingCount = Math.max(0, totalMatched - nextOffset);
+              const nextBatchCount = Math.min(40, remainingCount);
+              return (
+                <div className="mt-2 pt-3 pb-1 border-t border-slate-200 dark:border-white/10 flex flex-col gap-2">
+                  <p className="text-[11px] text-center text-slate-500 dark:text-slate-400 font-mono tabular-nums">
+                    Exibindo {results.length} de {totalMatched} cartas
+                  </p>
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      disabled={isLoadingMore}
+                      onClick={() => handleLoadMore(40)}
+                      className="flex-1 inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg bg-amber-400 hover:bg-amber-300 disabled:opacity-60 text-slate-950 text-xs font-semibold transition-colors cursor-pointer"
+                    >
+                      {isLoadingMore ? (
+                        <>
+                          <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                          <span>Carregando…</span>
+                        </>
+                      ) : (
+                        <span>
+                          {remainingCount <= 40
+                            ? `Carregar restantes (${remainingCount})`
+                            : `Carregar mais ${nextBatchCount}`}
+                        </span>
+                      )}
+                    </button>
+
+                    {remainingCount > 40 && remainingCount <= 200 && (
+                      <button
+                        type="button"
+                        disabled={isLoadingMore}
+                        onClick={() => handleLoadMore(remainingCount)}
+                        className="px-3 py-2 rounded-lg bg-slate-100 hover:bg-slate-200 dark:bg-white/[0.06] dark:hover:bg-white/[0.12] disabled:opacity-60 text-slate-800 dark:text-slate-200 border border-slate-300 dark:border-white/10 text-xs font-medium transition-colors whitespace-nowrap cursor-pointer"
+                      >
+                        Ver todas ({totalMatched})
+                      </button>
+                    )}
+                  </div>
+                </div>
+              );
+            })()}
+          </>
         )}
       </div>
     </div>

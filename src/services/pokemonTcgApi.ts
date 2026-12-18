@@ -749,17 +749,20 @@ export async function fetchCardForSlot(
 export interface CatalogSearchResult {
   cards: PokemonCardData[];
   totalMatched: number;
+  hasMore: boolean;
+  nextOffset: number;
 }
 
 export async function searchCardsCatalog(
   params: CatalogSearchParams,
   limit = 40,
+  offset = 0,
 ): Promise<CatalogSearchResult> {
   const { query, setId, rarity, category, lang } = params;
   const trimmedQuery = query.trim();
 
   if (!trimmedQuery && !setId && !rarity && !category) {
-    return { cards: [], totalMatched: 0 };
+    return { cards: [], totalMatched: 0, hasMore: false, nextOffset: 0 };
   }
 
   const parsedQuery = parseCatalogSearchQuery(trimmedQuery);
@@ -777,7 +780,11 @@ export async function searchCardsCatalog(
     lang,
   });
 
-  const sliced = rawBriefs.slice(0, limit);
+  const safeOffset = Math.max(0, offset);
+  const safeLimit = Math.max(1, limit);
+  const sliced = rawBriefs.slice(safeOffset, safeOffset + safeLimit);
+  const nextOffset = Math.min(rawBriefs.length, safeOffset + sliced.length);
+  const hasMore = nextOffset < rawBriefs.length;
 
   // Warm authoritative pokemon-tcg-data metadata for every distinct set in results (1 JSON per set)
   const distinctSets = new Set<string>();
@@ -796,7 +803,7 @@ export async function searchCardsCatalog(
       }),
   );
 
-  // Map brief results and ensure rarity/illustrator metadata is resolved for all displayed cards
+  // Map brief results and ensure rarity/illustrator metadata is resolved for displayed cards
   const mappedCards = await Promise.all(
     sliced.map(async (brief, index) => {
       const derivedSet = setInfo?.id || extractSetIdFromBrief(brief) || setId;
@@ -856,6 +863,7 @@ export async function searchCardsCatalog(
 
   // Pokédex fallback when searching by name (only if not purely a collector number) with no TCGdex results
   if (
+    safeOffset === 0 &&
     results.length === 0 &&
     trimmedQuery &&
     parsedQuery.kind === 'name' &&
@@ -871,6 +879,8 @@ export async function searchCardsCatalog(
   return {
     cards: results,
     totalMatched: rawBriefs.length > 0 ? rawBriefs.length : results.length,
+    hasMore,
+    nextOffset,
   };
 }
 

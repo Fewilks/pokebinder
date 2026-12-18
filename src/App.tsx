@@ -61,6 +61,7 @@ import { LoginScreen } from './components/LoginScreen';
 import { useIsSpreadCapable, getBinderSpread } from './hooks/useSpreadLayout';
 import {
   auth,
+  getPokebinderDisplayEmail,
   registerWithEmailAndPin,
   signInWithEmailAndPin,
   signOutUser,
@@ -1344,7 +1345,7 @@ export default function App() {
             onClick={() => setIsAuthModalOpen(true)}
             title={
               currentUser
-                ? `Conta conectada: ${currentUser.email ?? currentUser.displayName ?? ''}`
+                ? `Conta conectada: ${getPokebinderDisplayEmail(currentUser.email) || currentUser.displayName || ''}`
                 : 'Entrar com e-mail e PIN de 4 dígitos para salvar na nuvem'
             }
             aria-label={currentUser ? 'Conta e sincronização na nuvem' : 'Entrar ou cadastrar'}

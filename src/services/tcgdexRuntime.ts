@@ -1,10 +1,16 @@
 // ============================================================================
 // tcgdexRuntime.ts — Cliente da API TCGdex com cache em 2 níveis + fallback
-// automático para EN e pokemon-tcg-data (coleções clássicas e energias)
+// automático para EN e pokemon-tcg-data (coleções clássicas, energias e busca por numeração)
 // ============================================================================
 
 import type { CardCategory, CardLanguage } from '../types/binder';
 import { findSet, ptcgIoUrl, SET_SYNC_TABLE, stripLeadingZeros } from './setSync';
+import {
+  mapRarityToTcgdexEn,
+  matchesRarityFilter,
+  pickBestRarity,
+  sanitizeRawRarity,
+} from './rarityUtils';
 
 const API_BASE = 'https://api.tcgdex.net/v2';
 
@@ -56,6 +62,97 @@ export interface TcgdexCardDetail {
   };
 }
 
+export interface GithubCardMeta {
+  id: string;
+  name: string;
+  number: string;
+  rarity?: string;
+  supertype?: string;
+  artist?: string;
+  hp?: string;
+  types?: string[];
+  nationalPokedexNumbers?: number[];
+  images?: { small?: string; large?: string };
+}
+
+export type ParsedCatalogQuery =
+  | { kind: 'empty' }
+  | { kind: 'set_number'; setId: string; cardNumber: string; expectedTotal?: number }
+  | { kind: 'number'; cardNumber: string; expectedTotal?: number }
+  | { kind: 'name_number'; nameQuery: string; cardNumber: string; expectedTotal?: number }
+  | { kind: 'name'; nameQuery: string };
+
+const COLLECTOR_NUMBER_TOKEN_RE = /^#?([a-z]{0,5}\d+[a-z]?)(?:\/(?:[a-z]{0,5})(\d+))?$/i;
+
+export function parseCatalogSearchQuery(rawQuery: string): ParsedCatalogQuery {
+  const q = rawQuery.trim();
+  if (!q) return { kind: 'empty' };
+
+  // 1) Slash or set+number with hyphen, e.g. "sv3pt5-150" or "OBF 125" or "MEW 199/165"
+  const hyphenSetNum = q.match(/^([a-z0-9]+(?:pt\d+|\.\d+)?)\s*-\s*#?([a-z]{0,5}\d+[a-z]?)(?:\/(?:[a-z]{0,5})(\d+))?$/i);
+  if (hyphenSetNum && findSet(hyphenSetNum[1])) {
+    return {
+      kind: 'set_number',
+      setId: hyphenSetNum[1],
+      cardNumber: hyphenSetNum[2],
+      expectedTotal: hyphenSetNum[3] ? Number.parseInt(hyphenSetNum[3], 10) : undefined,
+    };
+  }
+
+  const parts = q.split(/\s+/);
+  if (parts.length === 2) {
+    const maybeSet = parts[0];
+    const numMatch = parts[1].match(COLLECTOR_NUMBER_TOKEN_RE);
+    if (numMatch && findSet(maybeSet)) {
+      return {
+        kind: 'set_number',
+        setId: maybeSet,
+        cardNumber: numMatch[1],
+        expectedTotal: numMatch[2] ? Number.parseInt(numMatch[2], 10) : undefined,
+      };
+    }
+  }
+
+  // 2) Pure number / alphanumeric collector code / slash format (e.g. "150", "#025", "150/165", "TG01", "GG35")
+  const pureNumMatch = q.match(COLLECTOR_NUMBER_TOKEN_RE);
+  if (pureNumMatch) {
+    return {
+      kind: 'number',
+      cardNumber: pureNumMatch[1],
+      expectedTotal: pureNumMatch[2] ? Number.parseInt(pureNumMatch[2], 10) : undefined,
+    };
+  }
+
+  // 3) Name + collector number at end (e.g. "Charizard 4", "Pikachu 025", "Mewtwo 150/165")
+  if (parts.length >= 2) {
+    const lastToken = parts[parts.length - 1];
+    const trailingNum = lastToken.match(COLLECTOR_NUMBER_TOKEN_RE);
+    if (trailingNum) {
+      const nameQuery = parts.slice(0, -1).join(' ').trim();
+      if (nameQuery && /[a-z]/i.test(nameQuery)) {
+        return {
+          kind: 'name_number',
+          nameQuery,
+          cardNumber: trailingNum[1],
+          expectedTotal: trailingNum[2] ? Number.parseInt(trailingNum[2], 10) : undefined,
+        };
+      }
+    }
+  }
+
+  return { kind: 'name', nameQuery: q };
+}
+
+export function isMatchingCardNumber(localId: string, targetNumber: string): boolean {
+  const a = localId.replace(/^#/, '').trim().toLowerCase();
+  const b = targetNumber.replace(/^#/, '').trim().toLowerCase();
+  if (!a || !b) return false;
+  if (a === b) return true;
+  const aStripped = stripLeadingZeros(a).toLowerCase();
+  const bStripped = stripLeadingZeros(b).toLowerCase();
+  return aStripped === bStripped;
+}
+
 const memSetCache = new Map<string, TcgdexSetDetail | null>();
 const inflightSet = new Map<string, Promise<TcgdexSetDetail | null>>();
 const memSetsListCache = new Map<string, TcgdexSetSummary[]>();
@@ -64,9 +161,11 @@ const memRaritiesCache = new Map<string, string[]>();
 const inflightRarities = new Map<string, Promise<string[]>>();
 const memCardDetailCache = new Map<string, TcgdexCardDetail | null>();
 const inflightCardDetail = new Map<string, Promise<TcgdexCardDetail | null>>();
+const memGithubRawCache = new Map<string, Map<string, GithubCardMeta> | null>();
+const inflightGithubRaw = new Map<string, Promise<Map<string, GithubCardMeta> | null>>();
 
-const LS_PREFIX = 'tcgdex:v2:';
-const LS_SET_PREFIX = 'tcgdex:set:v2:';
+const LS_PREFIX = 'tcgdex:v3:';
+const LS_SET_PREFIX = 'tcgdex:set:v3:';
 const LS_TTL_MS = 1000 * 60 * 60 * 24 * 7; // 7 dias
 
 function loadFromLS<T>(fullKey: string): T | null {
@@ -102,6 +201,57 @@ export function normalizeCardLookup(s: string): string {
     .replace(/[^a-z0-9\s-]/g, ' ')
     .replace(/\s+/g, ' ')
     .trim();
+}
+
+export async function fetchGithubSetMetadataMap(
+  setId: string,
+): Promise<Map<string, GithubCardMeta> | null> {
+  const mapped = findSet(setId);
+  const ptcgSetId = (mapped?.ptcgIo || setId).toLowerCase().trim();
+  if (!ptcgSetId) return null;
+
+  if (memGithubRawCache.has(ptcgSetId)) {
+    return memGithubRawCache.get(ptcgSetId) ?? null;
+  }
+  if (inflightGithubRaw.has(ptcgSetId)) {
+    return inflightGithubRaw.get(ptcgSetId)!;
+  }
+
+  const promise = (async (): Promise<Map<string, GithubCardMeta> | null> => {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 10000);
+    try {
+      const res = await fetch(
+        `https://raw.githubusercontent.com/PokemonTCG/pokemon-tcg-data/master/cards/en/${encodeURIComponent(ptcgSetId)}.json`,
+        { signal: controller.signal },
+      );
+      if (!res.ok) {
+        memGithubRawCache.set(ptcgSetId, null);
+        return null;
+      }
+      const raw = (await res.json()) as GithubCardMeta[];
+      if (!Array.isArray(raw) || raw.length === 0) {
+        memGithubRawCache.set(ptcgSetId, null);
+        return null;
+      }
+      const byNum = new Map<string, GithubCardMeta>();
+      for (const item of raw) {
+        if (!item?.number) continue;
+        byNum.set(item.number.toLowerCase(), item);
+        byNum.set(stripLeadingZeros(item.number).toLowerCase(), item);
+      }
+      memGithubRawCache.set(ptcgSetId, byNum);
+      return byNum;
+    } catch {
+      return null;
+    } finally {
+      clearTimeout(timer);
+      inflightGithubRaw.delete(ptcgSetId);
+    }
+  })();
+
+  inflightGithubRaw.set(ptcgSetId, promise);
+  return promise;
 }
 
 async function fetchRawTcgdexSets(lang: CardLanguage): Promise<TcgdexSetSummary[]> {
@@ -143,13 +293,16 @@ export async function fetchTcgdexSetsList(
       for (const s of localized) {
         if (s?.id) merged.set(s.id.toLowerCase(), s);
       }
-      // Include all classic/energy sets from EN when missing in localized sets (e.g. Base Set 2, Gym, Neo, EX, DP, Platinum)
       for (const s of english) {
-        if (s?.id && !merged.has(s.id.toLowerCase())) {
-          merged.set(s.id.toLowerCase(), s);
+        if (s?.id) {
+          const existing = merged.get(s.id.toLowerCase());
+          if (!existing) {
+            merged.set(s.id.toLowerCase(), s);
+          } else if (!existing.cardCount?.official && s.cardCount?.official) {
+            merged.set(s.id.toLowerCase(), { ...existing, cardCount: s.cardCount });
+          }
         }
       }
-      // Guarantee every set in SET_SYNC_TABLE is selectable (including SVE / MEE / classic sets)
       for (const entry of SET_SYNC_TABLE) {
         const key = (entry.tcgdexSet || entry.ptcgIo || entry.tpci).toLowerCase();
         if (!merged.has(key)) {
@@ -194,7 +347,9 @@ export async function fetchTcgdexRarities(lang: CardLanguage = 'en'): Promise<st
       if (!r.ok) return [];
       const json = (await r.json()) as string[];
       if (!Array.isArray(json)) return [];
-      const cleaned = json.filter((item) => item && item !== 'None');
+      const cleaned = json
+        .map((item) => sanitizeRawRarity(item))
+        .filter((item): item is string => Boolean(item));
       memRaritiesCache.set(lang, cleaned);
       saveToLS(lsKey, cleaned);
       return cleaned;
@@ -213,57 +368,38 @@ export async function fetchTcgdexRarities(lang: CardLanguage = 'en'): Promise<st
 async function fetchGithubSetAsTcgdex(setId: string): Promise<TcgdexSetDetail | null> {
   const mapped = findSet(setId);
   const ptcgSetId = (mapped?.ptcgIo || setId).toLowerCase();
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), 11000);
-  try {
-    const res = await fetch(
-      `https://raw.githubusercontent.com/PokemonTCG/pokemon-tcg-data/master/cards/en/${encodeURIComponent(ptcgSetId)}.json`,
-      { signal: controller.signal },
-    );
-    if (!res.ok) return null;
-    const raw = (await res.json()) as Array<{
-      id: string;
-      name: string;
-      number: string;
-      rarity?: string;
-      supertype?: string;
-      artist?: string;
-      hp?: string;
-      types?: string[];
-      nationalPokedexNumbers?: number[];
-      images?: { small?: string; large?: string };
-    }>;
-    if (!Array.isArray(raw) || raw.length === 0) return null;
+  const byNum = await fetchGithubSetMetadataMap(ptcgSetId);
+  if (!byNum || byNum.size === 0) return null;
 
-    const cards: TcgdexCardBrief[] = raw.map((c) => {
-      const large = c.images?.large || ptcgIoUrl(ptcgSetId, c.number, true) || '';
-      const small = c.images?.small || ptcgIoUrl(ptcgSetId, c.number, false) || large;
-      return {
-        id: c.id,
-        localId: c.number,
-        name: c.name,
-        directLargeImage: large,
-        directSmallImage: small,
-        rarity: c.rarity,
-        supertype: c.supertype,
-        artist: c.artist,
-        hp: c.hp,
-        types: c.types,
-        nationalPokedexNumbers: c.nationalPokedexNumbers,
-      };
-    });
-
-    return {
-      id: mapped?.tcgdexSet || ptcgSetId,
-      name: mapped?.name || ptcgSetId.toUpperCase(),
-      cardCount: { official: cards.length, total: cards.length },
-      cards,
-    };
-  } catch {
-    return null;
-  } finally {
-    clearTimeout(timer);
+  const uniqueById = new Map<string, GithubCardMeta>();
+  for (const item of byNum.values()) {
+    uniqueById.set(item.id, item);
   }
+
+  const cards: TcgdexCardBrief[] = Array.from(uniqueById.values()).map((c) => {
+    const large = c.images?.large || ptcgIoUrl(ptcgSetId, c.number, true) || '';
+    const small = c.images?.small || ptcgIoUrl(ptcgSetId, c.number, false) || large;
+    return {
+      id: c.id,
+      localId: c.number,
+      name: c.name,
+      directLargeImage: large,
+      directSmallImage: small,
+      rarity: pickBestRarity(c.rarity, undefined, c.supertype, c.name),
+      supertype: c.supertype,
+      artist: c.artist,
+      hp: c.hp,
+      types: c.types,
+      nationalPokedexNumbers: c.nationalPokedexNumbers,
+    };
+  });
+
+  return {
+    id: mapped?.tcgdexSet || ptcgSetId,
+    name: mapped?.name || ptcgSetId.toUpperCase(),
+    cardCount: { official: cards.length, total: cards.length },
+    cards,
+  };
 }
 
 async function fetchRawTcgdexSet(
@@ -306,10 +442,9 @@ export async function fetchTcgdexSet(
 
   const promise = (async (): Promise<TcgdexSetDetail | null> => {
     try {
-      // 1) Try requested language first
       let detail = await fetchRawTcgdexSet(resolvedTcgdexId, lang);
 
-      // 2) Many classic sets (base1, base2, base3, ex1, dp1, hgss1, bw1) return cards: [] in PT -> fallback to EN!
+      // Classic sets return empty cards[] in PT -> fallback to EN
       if ((!detail || detail.cards.length === 0) && lang !== 'en') {
         const enDetail = await fetchRawTcgdexSet(resolvedTcgdexId, 'en');
         if (enDetail && enDetail.cards.length > 0) {
@@ -320,42 +455,54 @@ export async function fetchTcgdexSet(
         }
       }
 
-      // 3) Check if TCGdex cards lack images (e.g., SVE / MEE Energy sets) -> enrich with pokemon-tcg-data images
+      // Cross-enrich brief cards with pokemon-tcg-data metadata (accurate rarity, supertype, missing images)
       if (detail && detail.cards.length > 0) {
+        const ghMap = await fetchGithubSetMetadataMap(mapped?.ptcgIo || resolvedTcgdexId);
         const hasAnyImage = detail.cards.some((c) => Boolean(c.image || c.directLargeImage));
-        if (!hasAnyImage) {
-          const gh = await fetchGithubSetAsTcgdex(setId);
-          if (gh && gh.cards.length > 0) {
-            const byNum = new Map<string, TcgdexCardBrief>();
-            for (const gc of gh.cards) {
-              byNum.set(stripLeadingZeros(gc.localId).toLowerCase(), gc);
-            }
-            detail = {
-              ...detail,
-              cards: detail.cards.map((c) => {
-                const match = byNum.get(stripLeadingZeros(c.localId).toLowerCase());
-                return match
-                  ? {
-                      ...c,
-                      directLargeImage: match.directLargeImage,
-                      directSmallImage: match.directSmallImage,
-                      rarity: match.rarity,
-                      supertype: match.supertype,
-                    }
-                  : {
-                      ...c,
-                      directLargeImage:
-                        ptcgIoUrl(mapped?.ptcgIo || setId, c.localId, true) || undefined,
-                      directSmallImage:
-                        ptcgIoUrl(mapped?.ptcgIo || setId, c.localId, false) || undefined,
-                    };
-              }),
-            };
-          }
+        if (ghMap || !hasAnyImage) {
+          detail = {
+            ...detail,
+            cards: detail.cards.map((c) => {
+              const stripped = stripLeadingZeros(c.localId).toLowerCase();
+              const match = ghMap?.get(c.localId.toLowerCase()) ?? ghMap?.get(stripped);
+              const bestRarity = pickBestRarity(
+                c.rarity,
+                match?.rarity,
+                match?.supertype || c.supertype,
+                c.name,
+              );
+              const directLarge =
+                c.directLargeImage ||
+                (!c.image
+                  ? match?.images?.large ||
+                    ptcgIoUrl(mapped?.ptcgIo || setId, c.localId, true) ||
+                    undefined
+                  : undefined);
+              const directSmall =
+                c.directSmallImage ||
+                (!c.image
+                  ? match?.images?.small ||
+                    ptcgIoUrl(mapped?.ptcgIo || setId, c.localId, false) ||
+                    undefined
+                  : undefined);
+
+              return {
+                ...c,
+                rarity: bestRarity,
+                supertype: c.supertype || match?.supertype,
+                artist: c.artist || match?.artist,
+                hp: c.hp || match?.hp,
+                types: c.types || match?.types,
+                nationalPokedexNumbers: c.nationalPokedexNumbers || match?.nationalPokedexNumbers,
+                directLargeImage: directLarge,
+                directSmallImage: directSmall,
+              };
+            }),
+          };
         }
       }
 
-      // 4) Full fallback to pokemon-tcg-data if TCGdex has no cards at all (e.g. me2, me3, zsv10pt5, etc.)
+      // Full fallback to pokemon-tcg-data if TCGdex has no cards at all
       if (!detail || detail.cards.length === 0) {
         const gh = await fetchGithubSetAsTcgdex(setId);
         if (gh && gh.cards.length > 0) {
@@ -379,6 +526,25 @@ export async function fetchTcgdexSet(
   return promise;
 }
 
+async function fetchRawCardDetail(
+  cardId: string,
+  lang: CardLanguage,
+): Promise<TcgdexCardDetail | null> {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 8000);
+  try {
+    const r = await fetch(`${API_BASE}/${lang}/cards/${encodeURIComponent(cardId)}`, {
+      signal: controller.signal,
+    });
+    if (!r.ok) return null;
+    return (await r.json()) as TcgdexCardDetail;
+  } catch {
+    return null;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 export async function fetchTcgdexCardDetail(
   cardId: string,
   lang: CardLanguage = 'en',
@@ -388,22 +554,34 @@ export async function fetchTcgdexCardDetail(
   if (inflightCardDetail.has(key)) return inflightCardDetail.get(key)!;
 
   const promise = (async (): Promise<TcgdexCardDetail | null> => {
-    const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), 8000);
     try {
-      const r = await fetch(`${API_BASE}/${lang}/cards/${encodeURIComponent(cardId)}`, {
-        signal: controller.signal,
-      });
-      if (!r.ok) {
-        return null;
+      const primary = await fetchRawCardDetail(cardId, lang);
+
+      let merged = primary;
+      // Fallback to EN detail if localized detail is missing OR lacks valid rarity
+      if (lang !== 'en' && (!primary || !sanitizeRawRarity(primary.rarity))) {
+        const enDetail = await fetchRawCardDetail(cardId, 'en');
+        if (enDetail) {
+          merged = primary
+            ? {
+                ...enDetail,
+                ...primary,
+                rarity: pickBestRarity(
+                  primary.rarity,
+                  enDetail.rarity,
+                  primary.category || enDetail.category,
+                  primary.name || enDetail.name,
+                ),
+              }
+            : enDetail;
+        }
       }
-      const json = (await r.json()) as TcgdexCardDetail;
-      memCardDetailCache.set(key, json);
-      return json;
-    } catch {
-      return null;
+
+      if (merged) {
+        memCardDetailCache.set(key, merged);
+      }
+      return merged ?? null;
     } finally {
-      clearTimeout(timer);
       inflightCardDetail.delete(key);
     }
   })();
@@ -420,14 +598,7 @@ export async function findCardByNumberInSet(
   const set = await fetchTcgdexSet(setId, lang);
   if (!set?.cards || !Array.isArray(set.cards)) return null;
 
-  const targetLower = cardNumber.replace(/^#/, '').trim().toLowerCase();
-  const stripped = targetLower.replace(/^0+(?=\d)/, '');
-
-  const match =
-    set.cards.find((c) => c.localId.toLowerCase() === targetLower) ??
-    set.cards.find((c) => c.localId.replace(/^0+(?=\d)/, '').toLowerCase() === stripped) ??
-    null;
-
+  const match = set.cards.find((c) => isMatchingCardNumber(c.localId, cardNumber)) ?? null;
   return match ? { set, card: match } : null;
 }
 
@@ -503,6 +674,44 @@ function mapCategoryForLang(category: CardCategory, lang: CardLanguage): string 
   return category;
 }
 
+function matchesCategory(card: TcgdexCardBrief, category: CardCategory): boolean {
+  if (!category) return true;
+  if (card.supertype) {
+    const s = card.supertype.toLowerCase();
+    if (category === 'Pokemon') return s === 'pokémon' || s === 'pokemon';
+    if (category === 'Trainer') return s === 'trainer' || s === 'treinador' || s === 'entrenador';
+    if (category === 'Energy') return s === 'energy' || s === 'energia' || s === 'energía';
+  }
+  const n = normalizeCardLookup(card.name);
+  if (category === 'Energy') return n.includes('energy') || n.includes('energia');
+  return true;
+}
+
+function prioritizeNumberMatches(
+  list: TcgdexCardBrief[],
+  targetNumber: string,
+  expectedTotalSetIds: Set<string>,
+): TcgdexCardBrief[] {
+  const exact = list.filter((c) => isMatchingCardNumber(c.localId, targetNumber));
+  if (expectedTotalSetIds.size === 0) {
+    return exact;
+  }
+
+  const fromExpectedSet: TcgdexCardBrief[] = [];
+  const otherMatches: TcgdexCardBrief[] = [];
+
+  for (const c of exact) {
+    const idx = c.id.lastIndexOf(`-${c.localId}`);
+    const setPart = (idx > 0 ? c.id.slice(0, idx) : '').toLowerCase();
+    if (expectedTotalSetIds.has(setPart)) {
+      fromExpectedSet.push(c);
+    } else {
+      otherMatches.push(c);
+    }
+  }
+  return [...fromExpectedSet, ...otherMatches];
+}
+
 export async function searchTcgdexCatalog(options: {
   query?: string;
   setId?: string;
@@ -514,53 +723,100 @@ export async function searchTcgdexCatalog(options: {
   setInfo?: TcgdexSetDetail | null;
 }> {
   const lang = options.lang ?? 'en';
-  const q = (options.query ?? '').trim();
-  const setId = (options.setId ?? '').trim();
+  const rawQuery = (options.query ?? '').trim();
+  const parsed = parseCatalogSearchQuery(rawQuery);
+  const effectiveSetId =
+    parsed.kind === 'set_number' ? parsed.setId : (options.setId ?? '').trim();
   const rarity = (options.rarity ?? '').trim();
   const category = options.category ?? '';
 
-  // Fast path: set selected and no rarity filter -> read directly from cached/auto-fallback set
-  if (setId && !rarity) {
-    const setDetail = await fetchTcgdexSet(setId, lang);
+  // Fast path: specific set selected (via dropdown OR "OBF 125" / "sv3pt5 150")
+  if (effectiveSetId) {
+    const setDetail = await fetchTcgdexSet(effectiveSetId, lang);
     if (!setDetail?.cards) return { cards: [], setInfo: null };
 
     let filtered = setDetail.cards;
 
     if (category) {
-      filtered = filtered.filter((c) => {
-        if (c.supertype) {
-          return c.supertype.toLowerCase() === category.toLowerCase();
-        }
-        const n = normalizeCardLookup(c.name);
-        if (category === 'Energy') return n.includes('energy') || n.includes('energia');
-        return true;
-      });
+      filtered = filtered.filter((c) => matchesCategory(c, category));
     }
 
-    if (q) {
-      const normQ = normalizeCardLookup(q);
-      const numQ = q.replace(/^#/, '').trim().toLowerCase();
-      const numQStripped = numQ.replace(/^0+(?=\d)/, '');
+    if (rarity) {
+      filtered = filtered.filter((c) => matchesRarityFilter(c.rarity, rarity));
+    }
 
-      filtered = filtered.filter((c) => {
-        const nameMatch = normalizeCardLookup(c.name).includes(normQ);
-        const localNorm = c.localId.toLowerCase();
-        const localStripped = localNorm.replace(/^0+(?=\d)/, '');
-        const numMatch = localNorm === numQ || localStripped === numQStripped;
-        return nameMatch || numMatch;
-      });
+    if (parsed.kind === 'set_number' || parsed.kind === 'number') {
+      const targetNum = parsed.cardNumber;
+      filtered = filtered.filter((c) => isMatchingCardNumber(c.localId, targetNum));
+    } else if (parsed.kind === 'name_number') {
+      const normName = normalizeCardLookup(parsed.nameQuery);
+      filtered = filtered.filter(
+        (c) =>
+          normalizeCardLookup(c.name).includes(normName) &&
+          isMatchingCardNumber(c.localId, parsed.cardNumber),
+      );
+    } else if (parsed.kind === 'name') {
+      const normQ = normalizeCardLookup(parsed.nameQuery);
+      filtered = filtered.filter((c) => normalizeCardLookup(c.name).includes(normQ));
     }
 
     return { cards: filtered, setInfo: setDetail };
   }
 
+  // Slash query with printed total (e.g. "199/165" or "4/102") -> lookup sets with matching official/total cardCount
+  const expectedTotalSetIds = new Set<string>();
+  const expectedSetCards: TcgdexCardBrief[] = [];
+  if ((parsed.kind === 'number' || parsed.kind === 'name_number') && parsed.expectedTotal) {
+    const setsList = await fetchTcgdexSetsList(lang);
+    const matchingSets = setsList.filter(
+      (s) =>
+        s.cardCount?.official === parsed.expectedTotal ||
+        s.cardCount?.total === parsed.expectedTotal,
+    );
+    for (const s of matchingSets) {
+      expectedTotalSetIds.add(s.id.toLowerCase());
+    }
+
+    if (matchingSets.length > 0 && matchingSets.length <= 6) {
+      const loadedSets = await Promise.all(
+        matchingSets.map((ms) => fetchTcgdexSet(ms.id, lang)),
+      );
+      for (const sd of loadedSets) {
+        if (!sd?.cards) continue;
+        for (const c of sd.cards) {
+          if (!isMatchingCardNumber(c.localId, parsed.cardNumber)) continue;
+          if (
+            parsed.kind === 'name_number' &&
+            !normalizeCardLookup(c.name).includes(normalizeCardLookup(parsed.nameQuery))
+          ) {
+            continue;
+          }
+          if (category && !matchesCategory(c, category)) continue;
+          if (rarity && !matchesRarityFilter(c.rarity, rarity)) continue;
+          expectedSetCards.push(c);
+        }
+      }
+    }
+  }
+
   const queryLangList = async (targetLang: CardLanguage): Promise<TcgdexCardBrief[]> => {
-    const isNumericQuery = /^#?\d+[a-z]?$/i.test(q);
     const params = new URLSearchParams();
-    if (q && !isNumericQuery) params.set('name', q);
-    if (setId) params.set('set', setId);
-    if (rarity) params.set('rarity', rarity);
-    if (category) params.set('category', mapCategoryForLang(category, targetLang));
+
+    if (parsed.kind === 'number') {
+      params.set('localId', stripLeadingZeros(parsed.cardNumber));
+    } else if (parsed.kind === 'name_number') {
+      params.set('name', parsed.nameQuery);
+      params.set('localId', stripLeadingZeros(parsed.cardNumber));
+    } else if (parsed.kind === 'name') {
+      params.set('name', parsed.nameQuery);
+    }
+
+    if (rarity) {
+      params.set('rarity', targetLang === 'en' ? mapRarityToTcgdexEn(rarity) : rarity);
+    }
+    if (category) {
+      params.set('category', mapCategoryForLang(category, targetLang));
+    }
 
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), 10000);
@@ -572,14 +828,8 @@ export async function searchTcgdexCatalog(options: {
       let list = (await r.json()) as TcgdexCardBrief[];
       if (!Array.isArray(list)) return [];
 
-      if (q && isNumericQuery) {
-        const numQ = q.replace(/^#/, '').trim().toLowerCase();
-        const numQStripped = numQ.replace(/^0+(?=\d)/, '');
-        list = list.filter((c) => {
-          const localNorm = c.localId.toLowerCase();
-          const localStripped = localNorm.replace(/^0+(?=\d)/, '');
-          return localNorm === numQ || localStripped === numQStripped;
-        });
+      if (parsed.kind === 'number' || parsed.kind === 'name_number') {
+        list = prioritizeNumberMatches(list, parsed.cardNumber, expectedTotalSetIds);
       }
       return list;
     } catch {
@@ -591,29 +841,50 @@ export async function searchTcgdexCatalog(options: {
 
   let list = await queryLangList(lang);
 
-  // Fallback to EN if localized query returned nothing (e.g. old collections or English Energy names)
-  if (list.length === 0 && lang !== 'en') {
-    list = await queryLangList('en');
+  // Merge EN results for classic sets or empty PT queries (crucial for searching by number across all eras!)
+  if (lang !== 'en' && (list.length === 0 || parsed.kind === 'number' || parsed.kind === 'name_number')) {
+    const enList = await queryLangList('en');
+    if (list.length === 0) {
+      list = enList;
+    } else if (enList.length > 0) {
+      const seenIds = new Set(list.map((c) => c.id.toLowerCase()));
+      for (const c of enList) {
+        if (!seenIds.has(c.id.toLowerCase())) {
+          seenIds.add(c.id.toLowerCase());
+          list.push(c);
+        }
+      }
+    }
   }
 
-  // Fallback to SVE / Github Energies if filtering Energy returned nothing
+  // Fallback to SVE Energies if filtering Energy returned nothing
   if (list.length === 0 && category === 'Energy') {
-    const sveDetail = await fetchTcgdexSet(setId || 'sve', lang);
+    const sveDetail = await fetchTcgdexSet('sve', lang);
     if (sveDetail?.cards) {
-      const normQ = normalizeCardLookup(q);
+      const normQ = normalizeCardLookup(rawQuery);
       list = normQ
         ? sveDetail.cards.filter((c) => normalizeCardLookup(c.name).includes(normQ))
         : sveDetail.cards;
     }
   }
 
-  // Prioritize cards with native image first, keep energy/classic cards that rely on CDN fallbacks too
-  const withImage = list.filter((c) => Boolean(c.image || c.directLargeImage));
-  const withoutImage = list.filter((c) => !c.image && !c.directLargeImage);
-  const combined = [...withImage, ...withoutImage];
+  // Put exact set-total matches from slash queries ("199/165") at the very top, deduped
+  const combinedMap = new Map<string, TcgdexCardBrief>();
+  for (const c of expectedSetCards) {
+    combinedMap.set(c.id.toLowerCase(), c);
+  }
+  const withImage: TcgdexCardBrief[] = [];
+  const withoutImage: TcgdexCardBrief[] = [];
+  for (const c of list) {
+    if (combinedMap.has(c.id.toLowerCase())) continue;
+    if (c.image || c.directLargeImage) withImage.push(c);
+    else withoutImage.push(c);
+  }
 
-  const setInfo = setId ? await fetchTcgdexSet(setId, lang) : null;
-  return { cards: combined, setInfo };
+  return {
+    cards: [...combinedMap.values(), ...withImage, ...withoutImage],
+    setInfo: null,
+  };
 }
 
 export function warmupSets(setIds: string[], lang: CardLanguage = 'en'): void {
@@ -633,6 +904,8 @@ export function clearTcgdexCache(): void {
   inflightRarities.clear();
   memCardDetailCache.clear();
   inflightCardDetail.clear();
+  memGithubRawCache.clear();
+  inflightGithubRaw.clear();
   try {
     if (typeof localStorage !== 'undefined') {
       const keys: string[] = [];

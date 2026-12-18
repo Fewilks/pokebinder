@@ -19,6 +19,7 @@ import {
   X,
 } from 'lucide-react';
 import type { User } from 'firebase/auth';
+import { getPokebinderDisplayEmail } from '../firebase';
 import type { MemberProfileSummary } from '../services/cloudBinders';
 
 export type CloudSyncStatus = 'local' | 'syncing' | 'synced' | 'error';
@@ -308,7 +309,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                     {memberProfile?.nickname || user.displayName || 'Treinador'}
                   </p>
                   <p className="text-xs text-slate-500 dark:text-slate-400 truncate">
-                    {user.email}
+                    {getPokebinderDisplayEmail(user.email)}
                   </p>
                   {memberProfile && (
                     <p className="text-[11px] font-mono text-amber-600 dark:text-amber-300 mt-0.5 truncate">

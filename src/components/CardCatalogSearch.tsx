@@ -17,6 +17,7 @@ import {
   type TcgdexSetSummary,
 } from '../services/pokemonTcgApi';
 import { findSet, stripLeadingZeros } from '../services/setSync';
+import { formatRarityLabel } from '../services/rarityUtils';
 
 interface CardCatalogSearchProps {
   language: CardLanguage;
@@ -139,6 +140,7 @@ const SearchResultCardItem: React.FC<SearchResultCardItemProps> = ({
           </p>
           <p className="text-[11px] text-slate-500 dark:text-slate-400 font-mono truncate mt-0.5">
             {binderLine}
+            {card.set.printedTotal ? ` (${card.number}/${card.set.printedTotal})` : ''}
           </p>
           <p className="text-[10px] text-slate-500 truncate mt-0.5">
             {card.set.name}
@@ -197,7 +199,7 @@ export const CardCatalogSearch: React.FC<CardCatalogSearchProps> = ({
   const [selectedCategory, setSelectedCategory] = React.useState<CardCategory>('');
 
   const [setsList, setSetsList] = React.useState<TcgdexSetSummary[]>([]);
-  const [raritiesList, setRaritiesList] = React.useState<string[]>([]);
+  const [raritiesList, setRaritiesList] = React.useState<Array<{ value: string; label: string }>>([]);
   const [isLoadingFilters, setIsLoadingFilters] = React.useState(false);
 
   const [results, setResults] = React.useState<PokemonCardData[]>([]);
@@ -219,7 +221,14 @@ export const CardCatalogSearch: React.FC<CardCatalogSearchProps> = ({
       .then(([sets, rarities]) => {
         if (cancelled) return;
         setSetsList(sets);
-        setRaritiesList(rarities);
+        const byLabel = new Map<string, { value: string; label: string }>();
+        for (const r of rarities) {
+          const label = formatRarityLabel(r, language) ?? r;
+          if (!byLabel.has(label.toLowerCase())) {
+            byLabel.set(label.toLowerCase(), { value: r, label });
+          }
+        }
+        setRaritiesList(Array.from(byLabel.values()));
       })
       .finally(() => {
         if (!cancelled) setIsLoadingFilters(false);
@@ -317,8 +326,8 @@ export const CardCatalogSearch: React.FC<CardCatalogSearchProps> = ({
           type="text"
           value={query}
           onChange={(e) => setQuery(e.target.value)}
-          placeholder="Buscar carta ou energia (ex: Charizard, Energia de Fogo)..."
-          aria-label="Buscar carta por nome ou número"
+          placeholder="Nome ou número (ex: 150, 4/102, OBF 125, Charizard)..."
+          aria-label="Buscar carta por nome ou numeração"
           className="w-full pl-9 pr-8 py-2 rounded-lg bg-slate-50 dark:bg-[#0B0D12] border border-slate-300 dark:border-white/12 focus:border-amber-400 focus:outline-none focus:ring-2 focus:ring-amber-400/20 text-xs text-slate-900 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500"
         />
         {query && (
@@ -421,8 +430,8 @@ export const CardCatalogSearch: React.FC<CardCatalogSearchProps> = ({
             >
               <option value="">Todas raridades</option>
               {raritiesList.map((rar) => (
-                <option key={rar} value={rar}>
-                  {rar}
+                <option key={rar.value} value={rar.value}>
+                  {rar.label}
                 </option>
               ))}
             </select>
@@ -480,7 +489,7 @@ export const CardCatalogSearch: React.FC<CardCatalogSearchProps> = ({
         {!isSearching && !hasSearched && (
           <div className="space-y-3 py-2">
             <p className="text-xs text-slate-600 dark:text-slate-400 leading-relaxed">
-              Digite o nome de um Pokémon, Treinador ou Energia, ou escolha uma coleção clássica ou moderna abaixo.
+              Busque pelo nome, pela numeração (ex: <span className="font-mono text-slate-800 dark:text-slate-200">150</span>, <span className="font-mono text-slate-800 dark:text-slate-200">199/165</span>, <span className="font-mono text-slate-800 dark:text-slate-200">TG01</span> ou <span className="font-mono text-slate-800 dark:text-slate-200">OBF 125</span>), ou escolha uma coleção abaixo.
             </p>
             <div>
               <p className="text-[11px] font-medium text-slate-700 dark:text-slate-300 mb-2">

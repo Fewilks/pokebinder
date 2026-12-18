@@ -89,11 +89,47 @@ function derivePinPassword(pin: string): string {
   return `pkb-pin-${clean}-pokebinder`;
 }
 
+export function toPokebinderAuthEmail(email: string): string {
+  const normalized = email.trim().toLowerCase();
+  const atIdx = normalized.lastIndexOf('@');
+  if (atIdx <= 0) return normalized;
+  const local = normalized.slice(0, atIdx);
+  const domain = normalized.slice(atIdx + 1);
+  if (local.endsWith('+pokebinder')) return normalized;
+  return `${local}+pokebinder@${domain}`;
+}
+
+export function getPokebinderDisplayEmail(authEmail: string | null | undefined): string {
+  if (!authEmail) return '';
+  return authEmail.replace(/\+pokebinder(?=@)/i, '');
+}
+
 export async function signInWithEmailAndPin(email: string, pin: string): Promise<User> {
   const normalizedEmail = email.trim().toLowerCase();
+  const scopedEmail = toPokebinderAuthEmail(normalizedEmail);
   const derivedPassword = derivePinPassword(pin);
-  const cred = await signInWithEmailAndPassword(auth, normalizedEmail, derivedPassword);
-  return cred.user;
+
+  try {
+    const cred = await signInWithEmailAndPassword(auth, scopedEmail, derivedPassword);
+    return cred.user;
+  } catch (err) {
+    const code =
+      err && typeof err === 'object' && 'code' in err
+        ? String((err as { code?: unknown }).code ?? '')
+        : '';
+    const isCredentialMiss =
+      code === 'auth/user-not-found' || code === 'auth/invalid-credential';
+
+    if (isCredentialMiss && scopedEmail !== normalizedEmail) {
+      const fallbackCred = await signInWithEmailAndPassword(
+        auth,
+        normalizedEmail,
+        derivedPassword,
+      );
+      return fallbackCred.user;
+    }
+    throw err;
+  }
 }
 
 export async function registerWithEmailAndPin(
@@ -101,9 +137,9 @@ export async function registerWithEmailAndPin(
   pin: string,
   displayName?: string,
 ): Promise<User> {
-  const normalizedEmail = email.trim().toLowerCase();
+  const scopedEmail = toPokebinderAuthEmail(email);
   const derivedPassword = derivePinPassword(pin);
-  const cred = await createUserWithEmailAndPassword(auth, normalizedEmail, derivedPassword);
+  const cred = await createUserWithEmailAndPassword(auth, scopedEmail, derivedPassword);
   const cleanName = displayName?.trim();
   if (cleanName) {
     await updateProfile(cred.user, { displayName: cleanName }).catch(() => {

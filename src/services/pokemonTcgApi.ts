@@ -17,6 +17,7 @@ import {
 } from './setSync';
 import {
   clearTcgdexCache,
+  fetchGithubSetMetadataMap,
   fetchTcgdexCardDetail,
   fetchTcgdexRarities,
   fetchTcgdexSet,
@@ -24,12 +25,15 @@ import {
   findCardByNumberInSet,
   findCardInSets,
   normalizeCardLookup,
+  parseCatalogSearchQuery,
   searchTcgdexCatalog,
+  type GithubCardMeta,
   type TcgdexCardBrief,
   type TcgdexSetSummary,
 } from './tcgdexRuntime';
+import { formatRarityLabel, pickBestRarity } from './rarityUtils';
 
-const CACHE_STORAGE_KEY = 'pokevault_tcg_card_cache_v5';
+const CACHE_STORAGE_KEY = 'pokevault_tcg_card_cache_v6';
 const CACHE_TTL_MS = 1000 * 60 * 60 * 24 * 14; // 14 days
 
 const memoryCache = new Map<string, CachedCardEntry>();
@@ -45,6 +49,7 @@ function ensureCacheLoaded(): void {
     localStorage.removeItem('pokevault_tcg_card_cache_v2');
     localStorage.removeItem('pokevault_tcg_card_cache_v3');
     localStorage.removeItem('pokevault_tcg_card_cache_v4');
+    localStorage.removeItem('pokevault_tcg_card_cache_v5');
     const raw = localStorage.getItem(CACHE_STORAGE_KEY);
     if (!raw) return;
     const parsed = JSON.parse(raw) as Record<string, CachedCardEntry>;
@@ -87,6 +92,7 @@ export function clearCardCache(): void {
     localStorage.removeItem('pokevault_tcg_card_cache_v2');
     localStorage.removeItem('pokevault_tcg_card_cache_v3');
     localStorage.removeItem('pokevault_tcg_card_cache_v4');
+    localStorage.removeItem('pokevault_tcg_card_cache_v5');
     localStorage.removeItem(CACHE_STORAGE_KEY);
   } catch {
     // ignore
@@ -200,8 +206,13 @@ function enrichCardHdImages(
 ): PokemonCardData {
   const large = card.images.large || card.images.small;
   const small = card.images.small || card.images.large;
+  const resolvedRarity = formatRarityLabel(
+    pickBestRarity(card.rarity, undefined, card.supertype, card.name),
+    lang,
+  );
   return {
     ...card,
+    rarity: resolvedRarity,
     language: card.language ?? lang,
     images: { small, large },
     fallbackImages: buildHdFallbackChain(
@@ -261,6 +272,7 @@ async function lookupFromGithubSet(
           name: string;
           number: string;
           rarity?: string;
+          supertype?: string;
           artist?: string;
           hp?: string;
           types?: string[];
@@ -289,6 +301,7 @@ async function lookupFromGithubSet(
             name: c.name,
             number: c.number,
             rarity: c.rarity,
+            supertype: c.supertype,
             artist: c.artist,
             hp: c.hp,
             types: c.types,
@@ -352,13 +365,23 @@ async function mapTcgdexCardToPokemonData(
   lang: CardLanguage,
   setMeta?: { id: string; name: string; printedTotal?: number },
   enrichDetail = true,
+  ghMetaMap?: Map<string, GithubCardMeta> | null,
 ): Promise<PokemonCardData | null> {
   const hasDirectImage = Boolean(brief.directLargeImage || brief.directSmallImage);
-  const detail =
-    enrichDetail && !hasDirectImage ? await fetchTcgdexCardDetail(brief.id, lang) : null;
+  const needsDetail = enrichDetail && (!hasDirectImage || !brief.rarity);
+  const detail = needsDetail ? await fetchTcgdexCardDetail(brief.id, lang) : null;
   const resolvedSetId = detail?.set?.id || setMeta?.id || extractSetIdFromBrief(brief);
   const mapped = findSet(resolvedSetId);
   const baseImage = detail?.image || brief.image;
+
+  const ghMap =
+    ghMetaMap !== undefined
+      ? ghMetaMap
+      : await fetchGithubSetMetadataMap(mapped?.ptcgIo || resolvedSetId).catch(() => null);
+  const localId = detail?.localId || brief.localId;
+  const ghMatch =
+    ghMap?.get(localId.toLowerCase()) ??
+    ghMap?.get(stripLeadingZeros(localId).toLowerCase());
 
   let large = brief.directLargeImage || (baseImage ? `${baseImage}/high.webp` : '');
   let small = brief.directSmallImage || (baseImage ? `${baseImage}/low.webp` : '');
@@ -370,9 +393,13 @@ async function mapTcgdexCardToPokemonData(
 
   // Fallback for sets without TCGdex image property (e.g. sve / mee Energies or classic promos)
   if (!large) {
-    const ptcgHi = ptcgIoUrl(mapped?.ptcgIo || resolvedSetId, brief.localId, true);
-    const limHi = limitlessUrl(mapped?.tpci || resolvedSetId, brief.localId);
-    const ptcgLo = ptcgIoUrl(mapped?.ptcgIo || resolvedSetId, brief.localId, false);
+    const ptcgHi =
+      ghMatch?.images?.large ||
+      ptcgIoUrl(mapped?.ptcgIo || resolvedSetId, localId, true);
+    const limHi = limitlessUrl(mapped?.tpci || resolvedSetId, localId);
+    const ptcgLo =
+      ghMatch?.images?.small ||
+      ptcgIoUrl(mapped?.ptcgIo || resolvedSetId, localId, false);
     large = ptcgHi || limHi || ptcgLo || '';
     small = ptcgLo || limHi || large;
     if (limHi) extraFallbacks.push(limHi);
@@ -381,17 +408,27 @@ async function mapTcgdexCardToPokemonData(
 
   if (!large) return null;
 
+  const cardName = detail?.name || brief.name;
+  const supertype = detail?.category || brief.supertype || ghMatch?.supertype;
+  const bestRawRarity = pickBestRarity(
+    detail?.rarity || brief.rarity,
+    ghMatch?.rarity,
+    supertype,
+    cardName,
+  );
+
   return enrichCardHdImages(
     {
       id: detail?.id || brief.id,
-      name: detail?.name || brief.name,
-      number: detail?.localId || brief.localId,
-      rarity: detail?.rarity || brief.rarity,
-      artist: detail?.illustrator || brief.artist,
-      supertype: detail?.category || brief.supertype,
-      hp: detail?.hp ? String(detail.hp) : brief.hp,
-      types: detail?.types || brief.types,
-      nationalPokedexNumbers: detail?.dexId || brief.nationalPokedexNumbers,
+      name: cardName,
+      number: localId,
+      rarity: bestRawRarity,
+      artist: detail?.illustrator || brief.artist || ghMatch?.artist,
+      supertype,
+      hp: detail?.hp ? String(detail.hp) : brief.hp || ghMatch?.hp,
+      types: detail?.types || brief.types || ghMatch?.types,
+      nationalPokedexNumbers:
+        detail?.dexId || brief.nationalPokedexNumbers || ghMatch?.nationalPokedexNumbers,
       language: lang,
       set: {
         id: mapped?.ptcgIo || resolvedSetId,
@@ -725,9 +762,10 @@ export async function searchCardsCatalog(
     return { cards: [], totalMatched: 0 };
   }
 
+  const parsedQuery = parseCatalogSearchQuery(trimmedQuery);
   const normQuery = normalizeCardLookup(trimmedQuery);
   const aliasedQuery =
-    lang === 'en' && PT_BR_CARD_ALIASES[normQuery]
+    parsedQuery.kind === 'name' && lang === 'en' && PT_BR_CARD_ALIASES[normQuery]
       ? PT_BR_CARD_ALIASES[normQuery]
       : trimmedQuery;
 
@@ -741,9 +779,30 @@ export async function searchCardsCatalog(
 
   const sliced = rawBriefs.slice(0, limit);
 
-  // Map brief results (and enrich top 12 with full rarity/illustrator metadata in parallel)
+  // Warm authoritative pokemon-tcg-data metadata for every distinct set in results (1 JSON per set)
+  const distinctSets = new Set<string>();
+  for (const brief of sliced) {
+    const sid = setInfo?.id || extractSetIdFromBrief(brief) || setId;
+    if (sid) distinctSets.add(sid);
+  }
+  const ghMaps = new Map<string, Map<string, GithubCardMeta> | null>();
+  await Promise.all(
+    Array.from(distinctSets)
+      .slice(0, 12)
+      .map(async (sid) => {
+        const mapped = findSet(sid);
+        const m = await fetchGithubSetMetadataMap(mapped?.ptcgIo || sid).catch(() => null);
+        ghMaps.set(sid.toLowerCase(), m);
+      }),
+  );
+
+  // Map brief results and ensure rarity/illustrator metadata is resolved for all displayed cards
   const mappedCards = await Promise.all(
     sliced.map(async (brief, index) => {
+      const derivedSet = setInfo?.id || extractSetIdFromBrief(brief) || setId;
+      const ghMap = derivedSet ? ghMaps.get(derivedSet.toLowerCase()) ?? null : null;
+      const needsDetail = !brief.rarity || index < 16;
+
       const card = await mapTcgdexCardToPokemonData(
         brief,
         lang,
@@ -754,16 +813,20 @@ export async function searchCardsCatalog(
               printedTotal: setInfo.cardCount?.official || setInfo.cards.length,
             }
           : undefined,
-        index < 12,
+        needsDetail,
+        ghMap,
       );
       if (card) return card;
 
-      // Fallback card if TCGdex brief lacked image URL
-      const derivedSet = setInfo?.id || extractSetIdFromBrief(brief) || setId || 'sv3pt5';
-      const mapped = findSet(derivedSet);
+      const fallbackSet = derivedSet || 'sv3pt5';
+      const mapped = findSet(fallbackSet);
+      const ghMatch =
+        ghMap?.get(brief.localId.toLowerCase()) ??
+        ghMap?.get(stripLeadingZeros(brief.localId).toLowerCase());
       const fallbackUrl =
-        ptcgIoUrl(derivedSet, brief.localId, true) ||
-        limitlessUrl(derivedSet, brief.localId) ||
+        ghMatch?.images?.large ||
+        ptcgIoUrl(fallbackSet, brief.localId, true) ||
+        limitlessUrl(fallbackSet, brief.localId) ||
         '';
       if (!fallbackUrl) return null;
 
@@ -772,11 +835,12 @@ export async function searchCardsCatalog(
           id: brief.id,
           name: brief.name,
           number: brief.localId,
-          rarity: rarity || undefined,
+          rarity: pickBestRarity(brief.rarity || rarity, ghMatch?.rarity, ghMatch?.supertype, brief.name),
+          supertype: ghMatch?.supertype,
           language: lang,
           set: {
-            id: mapped?.ptcgIo || derivedSet,
-            name: setInfo?.name || mapped?.name || derivedSet.toUpperCase(),
+            id: mapped?.ptcgIo || fallbackSet,
+            name: setInfo?.name || mapped?.name || fallbackSet.toUpperCase(),
             series: 'Pokémon TCG',
             printedTotal: setInfo?.cardCount?.official || 0,
           },
@@ -790,8 +854,14 @@ export async function searchCardsCatalog(
 
   let results = mappedCards.filter((c): c is PokemonCardData => c !== null);
 
-  // Pokédex fallback when searching by name with no TCGdex results
-  if (results.length === 0 && trimmedQuery && !setId && !rarity) {
+  // Pokédex fallback when searching by name (only if not purely a collector number) with no TCGdex results
+  if (
+    results.length === 0 &&
+    trimmedQuery &&
+    parsedQuery.kind === 'name' &&
+    !setId &&
+    !rarity
+  ) {
     const dexCard = await lookupFromPokedexClient(aliasedQuery || trimmedQuery, lang);
     if (dexCard) {
       results = [dexCard];

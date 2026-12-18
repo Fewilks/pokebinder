@@ -7,6 +7,13 @@ import type {
   PokemonCardData,
 } from '../types/binder';
 import { BINDER_GRID_CONFIGS } from '../utils/binderStorage';
+import {
+  getBinderSpread,
+  getNextSpreadPage,
+  getPrevSpreadPage,
+  getSpreadSteps,
+  useIsSpreadCapable,
+} from '../hooks/useSpreadLayout';
 import { BinderSlotCard, type SlotRenderState } from './BinderSlotCard';
 
 interface BinderGridProps {
@@ -28,14 +35,34 @@ interface BinderGridProps {
   onInspectCard: (card: PokemonCardData, slot: BinderSlot, globalIndex: number) => void;
 }
 
-const GRID_LAYOUT_STYLES: Record<
+const SINGLE_LAYOUT_STYLES: Record<
   BinderGridSize,
-  { containerMaxW: string; gridColsClass: string }
+  { containerMaxW: string; spreadMaxW: string; gridColsClass: string; spreadColsClass: string }
 > = {
-  '2x2': { containerMaxW: 'max-w-[560px]', gridColsClass: 'grid-cols-2' },
-  '3x3': { containerMaxW: 'max-w-[780px]', gridColsClass: 'grid-cols-3' },
-  '4x3': { containerMaxW: 'max-w-[920px]', gridColsClass: 'grid-cols-2 sm:grid-cols-4' },
-  '4x4': { containerMaxW: 'max-w-[920px]', gridColsClass: 'grid-cols-2 sm:grid-cols-4' },
+  '2x2': {
+    containerMaxW: 'max-w-[560px]',
+    spreadMaxW: 'max-w-[920px]',
+    gridColsClass: 'grid-cols-2',
+    spreadColsClass: 'grid-cols-2',
+  },
+  '3x3': {
+    containerMaxW: 'max-w-[780px]',
+    spreadMaxW: 'max-w-[1140px]',
+    gridColsClass: 'grid-cols-3',
+    spreadColsClass: 'grid-cols-3',
+  },
+  '4x3': {
+    containerMaxW: 'max-w-[920px]',
+    spreadMaxW: 'max-w-[1220px]',
+    gridColsClass: 'grid-cols-2 sm:grid-cols-4',
+    spreadColsClass: 'grid-cols-4',
+  },
+  '4x4': {
+    containerMaxW: 'max-w-[920px]',
+    spreadMaxW: 'max-w-[1220px]',
+    gridColsClass: 'grid-cols-2 sm:grid-cols-4',
+    spreadColsClass: 'grid-cols-4',
+  },
 };
 
 export const BinderGrid: React.FC<BinderGridProps> = ({
@@ -60,10 +87,22 @@ export const BinderGrid: React.FC<BinderGridProps> = ({
   const [dragOverIndex, setDragOverIndex] = React.useState<number | null>(null);
   const pageTurnTimerRef = React.useRef<number | null>(null);
 
+  const isSpreadCapable = useIsSpreadCapable();
+  const spread = getBinderSpread(currentPage, totalPages, isSpreadCapable);
+  const prevTargetPage = getPrevSpreadPage(currentPage, isSpreadCapable);
+  const nextTargetPage = getNextSpreadPage(currentPage, totalPages, isSpreadCapable);
+  const spreadSteps = getSpreadSteps(totalPages, isSpreadCapable);
+
+  const canGoPrev = spread.isSpread ? spread.leftPage > 0 : currentPage > 0;
+  const canGoNext = spread.isSpread
+    ? nextTargetPage > spread.leftPage
+    : currentPage < totalPages - 1;
+
   const gridConfig = BINDER_GRID_CONFIGS[gridSize];
   const slotsPerPage = gridConfig.slotsPerPage;
-  const layoutStyle = GRID_LAYOUT_STYLES[gridSize];
-  const pageStartIndex = currentPage * slotsPerPage;
+  const layoutStyle = SINGLE_LAYOUT_STYLES[gridSize];
+  const activeMaxWidth = spread.isSpread ? layoutStyle.spreadMaxW : layoutStyle.containerMaxW;
+  const rings = gridSize === '2x2' ? [0, 1] : [0, 1, 2];
 
   const clearPageTurnTimer = () => {
     if (pageTurnTimerRef.current !== null) {
@@ -130,25 +169,70 @@ export const BinderGrid: React.FC<BinderGridProps> = ({
     }
   };
 
-  const pockets = Array.from({ length: slotsPerPage }, (_, offset) => {
-    const globalIndex = pageStartIndex + offset;
-    const slot = slots[globalIndex] ?? null;
-    return { offset, globalIndex, slot };
-  });
+  const buildPocketsForPage = (pageIdx: number) => {
+    const pageStart = pageIdx * slotsPerPage;
+    return Array.from({ length: slotsPerPage }, (_, offset) => {
+      const globalIndex = pageStart + offset;
+      const slot = slots[globalIndex] ?? null;
+      return { offset, globalIndex, slot };
+    });
+  };
+
+  const leftPockets = buildPocketsForPage(spread.leftPage);
+  const rightPockets =
+    spread.isSpread && spread.rightPage !== null
+      ? buildPocketsForPage(spread.rightPage)
+      : null;
+
+  const renderPageGrid = (
+    pockets: ReturnType<typeof buildPocketsForPage>,
+    gridColsClass: string,
+    compactGap: boolean,
+  ) => (
+    <div
+      className={`grid ${gridColsClass} ${
+        compactGap ? 'gap-2 sm:gap-2.5 md:gap-3' : 'gap-2.5 sm:gap-4 md:gap-5'
+      }`}
+    >
+      {pockets.map(({ offset, globalIndex, slot }) => (
+        <BinderSlotCard
+          key={slot ? `${slot.uid}-${globalIndex}` : `empty-pocket-${globalIndex}`}
+          slot={slot}
+          globalIndex={globalIndex}
+          pocketNumberOnPage={offset + 1}
+          slotsPerPage={slotsPerPage}
+          slotState={getSlotState(slot)}
+          filter={filter}
+          isDragging={draggedIndex === globalIndex}
+          isDragOver={dragOverIndex === globalIndex && draggedIndex !== globalIndex}
+          onDragStart={handleDragStart}
+          onDragOver={handleDragOver}
+          onDragLeave={handleDragLeave}
+          onDrop={handleDrop}
+          onDragEnd={handleDragEnd}
+          onToggleMissing={onToggleMissing}
+          onMoveToTray={onMoveToTray}
+          onClearSlot={onClearSlot}
+          onRetryFetch={onRetryFetch}
+          onInspectCard={onInspectCard}
+        />
+      ))}
+    </div>
+  );
 
   return (
     <div className="flex flex-col items-center w-full">
       {/* Pagination & Sheet Controls */}
       <div
-        className={`w-full ${layoutStyle.containerMaxW} flex flex-wrap items-center justify-between gap-2 sm:gap-3 mb-4`}
+        className={`w-full ${activeMaxWidth} flex flex-wrap items-center justify-between gap-2 sm:gap-3 mb-4 transition-[max-width] duration-200`}
       >
         <div className="flex items-center gap-1.5 sm:gap-2">
           <button
             type="button"
-            disabled={currentPage <= 0}
-            onClick={() => onPageChange(currentPage - 1)}
+            disabled={!canGoPrev}
+            onClick={() => onPageChange(prevTargetPage)}
             onDragOver={(e) => {
-              if (currentPage > 0) handleNavDragOver(currentPage - 1, e);
+              if (canGoPrev) handleNavDragOver(prevTargetPage, e);
             }}
             onDragLeave={clearPageTurnTimer}
             className="inline-flex items-center gap-1 px-2.5 sm:px-3.5 py-2 text-xs font-medium rounded-lg bg-white hover:bg-slate-100 dark:bg-[#151A25] dark:hover:bg-[#1C2231] disabled:opacity-40 disabled:pointer-events-none text-slate-700 dark:text-slate-200 border border-slate-300 dark:border-white/10 transition-colors whitespace-nowrap shrink-0 cursor-pointer shadow-xs dark:shadow-none"
@@ -160,10 +244,10 @@ export const BinderGrid: React.FC<BinderGridProps> = ({
 
           <button
             type="button"
-            disabled={currentPage >= totalPages - 1}
-            onClick={() => onPageChange(currentPage + 1)}
+            disabled={!canGoNext}
+            onClick={() => onPageChange(nextTargetPage)}
             onDragOver={(e) => {
-              if (currentPage < totalPages - 1) handleNavDragOver(currentPage + 1, e);
+              if (canGoNext) handleNavDragOver(nextTargetPage, e);
             }}
             onDragLeave={clearPageTurnTimer}
             className="inline-flex items-center gap-1 px-2.5 sm:px-3.5 py-2 text-xs font-medium rounded-lg bg-white hover:bg-slate-100 dark:bg-[#151A25] dark:hover:bg-[#1C2231] disabled:opacity-40 disabled:pointer-events-none text-slate-700 dark:text-slate-200 border border-slate-300 dark:border-white/10 transition-colors whitespace-nowrap shrink-0 cursor-pointer shadow-xs dark:shadow-none"
@@ -176,8 +260,8 @@ export const BinderGrid: React.FC<BinderGridProps> = ({
 
         <div className="flex flex-wrap items-center gap-2 sm:gap-2.5">
           <span className="text-xs sm:text-sm font-medium text-slate-600 dark:text-slate-300 font-mono tabular-nums whitespace-nowrap">
-            <span className="hidden sm:inline">Página {currentPage + 1} de {totalPages}</span>
-            <span className="sm:hidden">Pág. {currentPage + 1}/{totalPages}</span>
+            <span className="hidden sm:inline">{spread.label}</span>
+            <span className="sm:hidden">{spread.compactLabel}</span>
           </span>
 
           <button
@@ -195,7 +279,7 @@ export const BinderGrid: React.FC<BinderGridProps> = ({
               type="button"
               onClick={onOpenFullPage}
               className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold rounded-lg bg-amber-400/20 hover:bg-amber-400 text-amber-800 dark:text-amber-300 hover:text-slate-950 border border-amber-500/40 dark:border-amber-400/35 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
-              title="Visualizar a página completa ajustada à tela"
+              title="Visualizar a pasta completa ajustada à tela"
             >
               <Maximize2 className="w-3.5 h-3.5" />
               <span>Página Completa</span>
@@ -204,70 +288,107 @@ export const BinderGrid: React.FC<BinderGridProps> = ({
         </div>
       </div>
 
-      {/* Physical Binder Folio */}
-      <div
-        className={`relative w-full ${layoutStyle.containerMaxW} rounded-2xl bg-gradient-to-br from-slate-200 via-slate-100 to-slate-200/90 dark:from-[#161B26] dark:via-[#121620] dark:to-[#0E1119] border border-slate-300 dark:border-white/12 ring-1 ring-inset ring-black/[0.03] dark:ring-white/[0.04] shadow-[0_20px_50px_rgba(15,23,42,0.12)] dark:shadow-[0_24px_64px_rgba(0,0,0,0.65)] p-3 sm:p-5 md:p-6 flex items-stretch gap-3 sm:gap-5`}
-      >
-        {/* Realistic Collector Binder Spine & Rings */}
+      {/* Physical Binder Folio (Single Page 1 / Portrait Phone OR Open Two-Page Spread) */}
+      {spread.isSpread ? (
         <div
-          aria-hidden="true"
-          className="hidden sm:flex flex-col justify-between items-center w-6 py-8 shrink-0 border-r border-dashed border-slate-300 dark:border-white/10 pr-3"
+          className={`relative w-full ${activeMaxWidth} rounded-2xl bg-gradient-to-br from-slate-200 via-slate-100 to-slate-200/90 dark:from-[#161B26] dark:via-[#121620] dark:to-[#0E1119] border border-slate-300 dark:border-white/12 ring-1 ring-inset ring-black/[0.03] dark:ring-white/[0.04] shadow-[0_20px_50px_rgba(15,23,42,0.12)] dark:shadow-[0_24px_64px_rgba(0,0,0,0.65)] p-2.5 sm:p-4 md:p-5 flex items-stretch gap-2 sm:gap-3.5 transition-[max-width] duration-200`}
         >
-          {(gridSize === '2x2' ? [0, 1] : [0, 1, 2]).map((ring) => (
-            <div key={ring} className="flex flex-col items-center gap-1">
-              <div className="w-4 h-7 rounded-full border-2 border-slate-400/80 dark:border-slate-400/70 bg-gradient-to-r from-slate-300/60 via-white/80 to-slate-400/60 dark:from-slate-300/25 dark:via-slate-100/45 dark:to-slate-600/30 shadow-inner" />
-              <div className="w-2 h-2 rounded-full bg-slate-400/80 dark:bg-slate-700/80 border border-slate-500/30 dark:border-white/10" />
+          {/* Left Page */}
+          <div className="flex-1 min-w-0 flex flex-col">
+            <div className="flex items-center justify-between mb-2 px-0.5">
+              <span className="font-mono text-[11px] font-semibold text-slate-500 dark:text-slate-400">
+                Página {spread.leftPage + 1}
+              </span>
             </div>
-          ))}
-        </div>
+            {renderPageGrid(leftPockets, layoutStyle.spreadColsClass, true)}
+          </div>
 
-        {/* Dynamic Pocket Sheet */}
-        <div className="flex-1">
-          <div className={`grid ${layoutStyle.gridColsClass} gap-2.5 sm:gap-4 md:gap-5`}>
-            {pockets.map(({ offset, globalIndex, slot }) => (
-              <BinderSlotCard
-                key={slot ? `${slot.uid}-${globalIndex}` : `empty-pocket-${globalIndex}`}
-                slot={slot}
-                globalIndex={globalIndex}
-                pocketNumberOnPage={offset + 1}
-                slotsPerPage={slotsPerPage}
-                slotState={getSlotState(slot)}
-                filter={filter}
-                isDragging={draggedIndex === globalIndex}
-                isDragOver={dragOverIndex === globalIndex && draggedIndex !== globalIndex}
-                onDragStart={handleDragStart}
-                onDragOver={handleDragOver}
-                onDragLeave={handleDragLeave}
-                onDrop={handleDrop}
-                onDragEnd={handleDragEnd}
-                onToggleMissing={onToggleMissing}
-                onMoveToTray={onMoveToTray}
-                onClearSlot={onClearSlot}
-                onRetryFetch={onRetryFetch}
-                onInspectCard={onInspectCard}
-              />
+          {/* Central Open Binder Spine & Metallic Rings */}
+          <div
+            aria-hidden="true"
+            className="flex flex-col justify-between items-center w-6 sm:w-8 py-8 sm:py-12 shrink-0 border-x border-dashed border-slate-300 dark:border-white/12 bg-black/[0.025] dark:bg-black/25 rounded-lg"
+          >
+            {rings.map((ring) => (
+              <div key={ring} className="flex items-center gap-0.5">
+                <div className="w-1.5 h-1.5 rounded-full bg-slate-400/80 dark:bg-slate-700/90" />
+                <div className="w-3.5 sm:w-4 h-6 sm:h-7 rounded-full border-2 border-slate-400/85 dark:border-slate-400/75 bg-gradient-to-b from-slate-300/70 via-white/85 to-slate-400/70 dark:from-slate-300/25 dark:via-slate-100/45 dark:to-slate-600/35 shadow-inner" />
+                <div className="w-1.5 h-1.5 rounded-full bg-slate-400/80 dark:bg-slate-700/90" />
+              </div>
             ))}
           </div>
-        </div>
-      </div>
 
-      {/* Quick Page Selector Strip */}
-      {totalPages > 1 && (
+          {/* Right Page */}
+          <div className="flex-1 min-w-0 flex flex-col">
+            <div className="flex items-center justify-between mb-2 px-0.5">
+              <span className="font-mono text-[11px] font-semibold text-slate-500 dark:text-slate-400">
+                Página {(spread.rightPage ?? spread.leftPage + 1) + 1}
+              </span>
+            </div>
+            {rightPockets ? (
+              renderPageGrid(rightPockets, layoutStyle.spreadColsClass, true)
+            ) : (
+              <div className="flex-1 min-h-[220px] rounded-xl border-2 border-dashed border-slate-300/80 dark:border-white/10 bg-white/40 dark:bg-white/[0.015] flex flex-col items-center justify-center p-4 text-center gap-2.5">
+                <span className="font-mono text-xs text-slate-500 dark:text-slate-400">
+                  Página {spread.leftPage + 2} ainda não adicionada
+                </span>
+                <button
+                  type="button"
+                  onClick={onAddPage}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-amber-400 hover:bg-amber-300 text-slate-950 text-xs font-semibold transition-colors cursor-pointer"
+                >
+                  <Plus className="w-3.5 h-3.5" />
+                  <span>Adicionar Página {spread.leftPage + 2}</span>
+                </button>
+              </div>
+            )}
+          </div>
+        </div>
+      ) : (
+        <div
+          className={`relative w-full ${activeMaxWidth} rounded-2xl bg-gradient-to-br from-slate-200 via-slate-100 to-slate-200/90 dark:from-[#161B26] dark:via-[#121620] dark:to-[#0E1119] border border-slate-300 dark:border-white/12 ring-1 ring-inset ring-black/[0.03] dark:ring-white/[0.04] shadow-[0_20px_50px_rgba(15,23,42,0.12)] dark:shadow-[0_24px_64px_rgba(0,0,0,0.65)] p-3 sm:p-5 md:p-6 flex items-stretch gap-3 sm:gap-5 transition-[max-width] duration-200`}
+        >
+          {/* Realistic Collector Binder Spine & Rings (left side for Page 1) */}
+          <div
+            aria-hidden="true"
+            className="hidden sm:flex flex-col justify-between items-center w-6 py-8 shrink-0 border-r border-dashed border-slate-300 dark:border-white/10 pr-3"
+          >
+            {rings.map((ring) => (
+              <div key={ring} className="flex flex-col items-center gap-1">
+                <div className="w-4 h-7 rounded-full border-2 border-slate-400/80 dark:border-slate-400/70 bg-gradient-to-r from-slate-300/60 via-white/80 to-slate-400/60 dark:from-slate-300/25 dark:via-slate-100/45 dark:to-slate-600/30 shadow-inner" />
+                <div className="w-2 h-2 rounded-full bg-slate-400/80 dark:bg-slate-700/80 border border-slate-500/30 dark:border-white/10" />
+              </div>
+            ))}
+          </div>
+
+          {/* Single Dynamic Pocket Sheet */}
+          <div className="flex-1 min-w-0">
+            {renderPageGrid(leftPockets, layoutStyle.gridColsClass, false)}
+          </div>
+        </div>
+      )}
+
+      {/* Quick Page / Spread Selector Strip */}
+      {spreadSteps.length > 1 && (
         <div className="mt-4 flex flex-wrap items-center justify-center gap-1.5">
-          {Array.from({ length: totalPages }, (_, idx) => (
-            <button
-              key={idx}
-              type="button"
-              onClick={() => onPageChange(idx)}
-              className={`min-w-[34px] h-8 px-2.5 rounded-md text-xs font-mono tabular-nums transition-colors cursor-pointer ${
-                idx === currentPage
-                  ? 'bg-amber-400 text-slate-950 font-semibold shadow-xs'
-                  : 'bg-white dark:bg-[#151A25] text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white border border-slate-300 dark:border-white/10'
-              }`}
-            >
-              {idx + 1}
-            </button>
-          ))}
+          {spreadSteps.map((step) => {
+            const isActive = spread.isSpread
+              ? step.targetPage === spread.leftPage
+              : step.targetPage === currentPage;
+            return (
+              <button
+                key={step.targetPage}
+                type="button"
+                onClick={() => onPageChange(step.targetPage)}
+                className={`min-w-[36px] h-8 px-2.5 rounded-md text-xs font-mono tabular-nums transition-colors cursor-pointer ${
+                  isActive
+                    ? 'bg-amber-400 text-slate-950 font-semibold shadow-xs'
+                    : 'bg-white dark:bg-[#151A25] text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white border border-slate-300 dark:border-white/10'
+                }`}
+              >
+                {step.label}
+              </button>
+            );
+          })}
         </div>
       )}
 

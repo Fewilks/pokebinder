@@ -1,9 +1,10 @@
 import { initializeApp } from 'firebase/app';
 import {
+  createUserWithEmailAndPassword,
   getAuth,
-  GoogleAuthProvider,
-  signInWithPopup,
+  signInWithEmailAndPassword,
   signOut,
+  updateProfile,
   type User,
 } from 'firebase/auth';
 import { doc, getDocFromServer, getFirestore } from 'firebase/firestore';
@@ -12,8 +13,6 @@ import firebaseConfig from '../firebase-applet-config.json';
 const app = initializeApp(firebaseConfig);
 export const db = getFirestore(app, firebaseConfig.firestoreDatabaseId);
 export const auth = getAuth(app);
-export const googleProvider = new GoogleAuthProvider();
-googleProvider.setCustomParameters({ prompt: 'select_account' });
 
 export enum OperationType {
   CREATE = 'create',
@@ -78,8 +77,39 @@ async function testConnection(): Promise<void> {
 }
 void testConnection();
 
-export async function signInWithGoogle(): Promise<User> {
-  const cred = await signInWithPopup(auth, googleProvider);
+export function isValidPin4(pin: string): boolean {
+  return /^\d{4}$/.test(pin.trim());
+}
+
+function derivePinPassword(pin: string): string {
+  const clean = pin.trim();
+  if (!isValidPin4(clean)) {
+    throw new Error('A senha deve conter exatamente 4 dígitos numéricos.');
+  }
+  return `pkb-pin-${clean}-pokebinder`;
+}
+
+export async function signInWithEmailAndPin(email: string, pin: string): Promise<User> {
+  const normalizedEmail = email.trim().toLowerCase();
+  const derivedPassword = derivePinPassword(pin);
+  const cred = await signInWithEmailAndPassword(auth, normalizedEmail, derivedPassword);
+  return cred.user;
+}
+
+export async function registerWithEmailAndPin(
+  email: string,
+  pin: string,
+  displayName?: string,
+): Promise<User> {
+  const normalizedEmail = email.trim().toLowerCase();
+  const derivedPassword = derivePinPassword(pin);
+  const cred = await createUserWithEmailAndPassword(auth, normalizedEmail, derivedPassword);
+  const cleanName = displayName?.trim();
+  if (cleanName) {
+    await updateProfile(cred.user, { displayName: cleanName }).catch(() => {
+      // ignore optional profile update failure
+    });
+  }
   return cred.user;
 }
 

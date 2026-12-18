@@ -219,13 +219,13 @@ service cloud.firestore {
     match /pokebinder_users/{userId} {
       allow get: if isSignedIn() && isValidId(userId) && request.auth.uid == userId;
       allow list: if isSignedIn() && existing().userId == request.auth.uid;
-      allow create: if isEmailVerified()
+      allow create: if isSignedIn()
         && isValidId(userId)
         && request.auth.uid == userId
         && isValidPokebinderUserState(incoming(), userId)
         && incoming().createdAt == request.time
         && incoming().updatedAt == request.time;
-      allow update: if isEmailVerified()
+      allow update: if isSignedIn()
         && isValidId(userId)
         && request.auth.uid == userId
         && isValidPokebinderUserState(incoming(), userId)
@@ -233,19 +233,19 @@ service cloud.firestore {
         && incoming().createdAt == existing().createdAt
         && incoming().updatedAt == request.time
         && incoming().diff(existing()).affectedKeys().hasOnly(['activeBinderId', 'trayCards', 'updatedAt']);
-      allow delete: if isEmailVerified() && isValidId(userId) && request.auth.uid == userId;
+      allow delete: if isSignedIn() && isValidId(userId) && request.auth.uid == userId;
 
       match /binders/{binderId} {
         allow get: if isSignedIn() && isValidId(userId) && isValidId(binderId) && request.auth.uid == userId;
         allow list: if isSignedIn() && request.auth.uid == userId && existing().ownerId == request.auth.uid;
-        allow create: if isEmailVerified()
+        allow create: if isSignedIn()
           && isValidId(userId)
           && isValidId(binderId)
           && request.auth.uid == userId
           && isValidPokebinderBinder(incoming(), userId, binderId)
           && incoming().createdAt == request.time
           && incoming().updatedAt == request.time;
-        allow update: if isEmailVerified()
+        allow update: if isSignedIn()
           && isValidId(userId)
           && isValidId(binderId)
           && request.auth.uid == userId
@@ -255,7 +255,7 @@ service cloud.firestore {
           && incoming().createdAt == existing().createdAt
           && incoming().updatedAt == request.time
           && incoming().diff(existing()).affectedKeys().hasOnly(['name', 'size', 'language', 'listText', 'updatedAt']);
-        allow delete: if isEmailVerified() && isValidId(userId) && isValidId(binderId) && request.auth.uid == userId;
+        allow delete: if isSignedIn() && isValidId(userId) && isValidId(binderId) && request.auth.uid == userId;
       }
     }
 

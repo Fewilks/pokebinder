@@ -7,6 +7,12 @@ import type {
   PokemonCardData,
 } from '../types/binder';
 import { BINDER_GRID_CONFIGS } from '../utils/binderStorage';
+import {
+  getBinderSpread,
+  getNextSpreadPage,
+  getPrevSpreadPage,
+  useIsSpreadCapable,
+} from '../hooks/useSpreadLayout';
 import type { SlotRenderState } from './BinderSlotCard';
 
 interface FullPageBinderViewProps {
@@ -72,11 +78,11 @@ const FullPageCardTile: React.FC<FullPageCardTileProps> = ({
   if (isEmpty) {
     return (
       <div
-        className={`aspect-[2.5/3.5] w-full rounded-lg sm:rounded-xl border border-dashed border-slate-300 dark:border-white/12 bg-white/70 dark:bg-white/[0.025] flex items-center justify-center transition-opacity ${
+        className={`aspect-[2.5/3.5] w-full rounded-md sm:rounded-xl border border-dashed border-slate-300 dark:border-white/12 bg-white/70 dark:bg-white/[0.025] flex items-center justify-center transition-opacity ${
           isDimmed ? 'opacity-25' : ''
         }`}
       >
-        <span className="font-mono text-[10px] sm:text-xs text-slate-400 dark:text-slate-600 tabular-nums">
+        <span className="font-mono text-[9px] sm:text-xs text-slate-400 dark:text-slate-600 tabular-nums">
           #{String(globalIndex + 1).padStart(2, '0')}
         </span>
       </div>
@@ -88,7 +94,7 @@ const FullPageCardTile: React.FC<FullPageCardTileProps> = ({
       <button
         type="button"
         onClick={() => onInspectCard(slotState.card!, slot, globalIndex)}
-        className={`aspect-[2.5/3.5] w-full rounded-lg sm:rounded-xl overflow-hidden bg-slate-100 dark:bg-[#131823] border border-slate-300 dark:border-white/12 hover:border-amber-500 dark:hover:border-amber-400/60 transition-all cursor-pointer ${
+        className={`aspect-[2.5/3.5] w-full rounded-md sm:rounded-xl overflow-hidden bg-slate-100 dark:bg-[#131823] border border-slate-300 dark:border-white/12 hover:border-amber-500 dark:hover:border-amber-400/60 transition-all cursor-pointer ${
           isDimmed ? 'opacity-25' : ''
         }`}
         aria-label={slotState.card.name}
@@ -109,11 +115,11 @@ const FullPageCardTile: React.FC<FullPageCardTileProps> = ({
 
   return (
     <div
-      className={`aspect-[2.5/3.5] w-full rounded-lg sm:rounded-xl bg-slate-100 dark:bg-[#161B26] border border-slate-300 dark:border-white/10 flex items-center justify-center p-1 text-center ${
+      className={`aspect-[2.5/3.5] w-full rounded-md sm:rounded-xl bg-slate-100 dark:bg-[#161B26] border border-slate-300 dark:border-white/10 flex items-center justify-center p-1 text-center ${
         isDimmed ? 'opacity-25' : ''
       }`}
     >
-      <span className="font-mono text-[10px] text-slate-600 dark:text-slate-400 truncate max-w-full">
+      <span className="font-mono text-[9px] sm:text-[10px] text-slate-600 dark:text-slate-400 truncate max-w-full">
         {slotState.card?.name || slot.cardName || `${slot.setId ?? ''} ${slot.cardNumber ?? ''}`}
       </span>
     </div>
@@ -135,33 +141,51 @@ export const FullPageBinderView: React.FC<FullPageBinderViewProps> = ({
   onInspectCard,
 }) => {
   const touchStartXRef = React.useRef<number | null>(null);
+  const isSpreadCapable = useIsSpreadCapable();
+  const spread = getBinderSpread(currentPage, totalPages, isSpreadCapable);
+  const prevTargetPage = getPrevSpreadPage(currentPage, isSpreadCapable);
+  const nextTargetPage = getNextSpreadPage(currentPage, totalPages, isSpreadCapable);
+
+  const canGoPrev = spread.isSpread ? spread.leftPage > 0 : currentPage > 0;
+  const canGoNext = spread.isSpread
+    ? nextTargetPage > spread.leftPage
+    : currentPage < totalPages - 1;
 
   React.useEffect(() => {
     if (!isOpen) return;
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
         onClose();
-      } else if (e.key === 'ArrowLeft' && currentPage > 0) {
-        onPageChange(currentPage - 1);
-      } else if (e.key === 'ArrowRight' && currentPage < totalPages - 1) {
-        onPageChange(currentPage + 1);
+      } else if (e.key === 'ArrowLeft' && canGoPrev) {
+        onPageChange(prevTargetPage);
+      } else if (e.key === 'ArrowRight' && canGoNext) {
+        onPageChange(nextTargetPage);
       }
     };
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [isOpen, currentPage, totalPages, onClose, onPageChange]);
+  }, [isOpen, canGoPrev, canGoNext, prevTargetPage, nextTargetPage, onClose, onPageChange]);
 
   if (!isOpen) return null;
 
   const cfg = BINDER_GRID_CONFIGS[gridSize];
-  const pageStart = currentPage * cfg.slotsPerPage;
-  const sheetAspectRatio = (cfg.cols * 2.5) / (cfg.rows * 3.5);
+  const sheetAspectRatio = spread.isSpread
+    ? ((cfg.cols * 2 * 2.5) / (cfg.rows * 3.5)) * 1.07
+    : (cfg.cols * 2.5) / (cfg.rows * 3.5);
 
-  const pockets = Array.from({ length: cfg.slotsPerPage }, (_, offset) => {
-    const globalIndex = pageStart + offset;
-    const slot = slots[globalIndex] ?? null;
-    return { globalIndex, slot };
-  });
+  const buildPockets = (pageIdx: number) => {
+    const start = pageIdx * cfg.slotsPerPage;
+    return Array.from({ length: cfg.slotsPerPage }, (_, offset) => {
+      const globalIndex = start + offset;
+      const slot = slots[globalIndex] ?? null;
+      return { globalIndex, slot };
+    });
+  };
+
+  const leftPockets = buildPockets(spread.leftPage);
+  const rightPockets =
+    spread.isSpread && spread.rightPage !== null ? buildPockets(spread.rightPage) : null;
+  const rings = gridSize === '2x2' ? [0, 1] : [0, 1, 2];
 
   return (
     <div
@@ -177,10 +201,10 @@ export const FullPageBinderView: React.FC<FullPageBinderViewProps> = ({
         const endX = e.changedTouches[0]?.clientX ?? touchStartXRef.current;
         const delta = endX - touchStartXRef.current;
         touchStartXRef.current = null;
-        if (delta > 60 && currentPage > 0) {
-          onPageChange(currentPage - 1);
-        } else if (delta < -60 && currentPage < totalPages - 1) {
-          onPageChange(currentPage + 1);
+        if (delta > 60 && canGoPrev) {
+          onPageChange(prevTargetPage);
+        } else if (delta < -60 && canGoNext) {
+          onPageChange(nextTargetPage);
         }
       }}
     >
@@ -195,12 +219,12 @@ export const FullPageBinderView: React.FC<FullPageBinderViewProps> = ({
           </span>
         </div>
 
-        {/* Page Flip Controls */}
+        {/* Page / Spread Flip Controls */}
         <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
           <button
             type="button"
-            disabled={currentPage <= 0}
-            onClick={() => onPageChange(currentPage - 1)}
+            disabled={!canGoPrev}
+            onClick={() => onPageChange(prevTargetPage)}
             aria-label="Página anterior"
             className="p-1.5 sm:px-2.5 sm:py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 dark:bg-[#151A25] dark:hover:bg-[#1E2534] disabled:opacity-35 text-slate-800 dark:text-slate-200 border border-slate-300 dark:border-white/10 cursor-pointer"
           >
@@ -208,13 +232,13 @@ export const FullPageBinderView: React.FC<FullPageBinderViewProps> = ({
           </button>
 
           <span className="font-mono text-xs text-slate-800 dark:text-slate-200 tabular-nums px-1.5 whitespace-nowrap">
-            {currentPage + 1} / {totalPages}
+            {spread.compactLabel.replace('Pág. ', '').replace('Págs. ', '')}
           </span>
 
           <button
             type="button"
-            disabled={currentPage >= totalPages - 1}
-            onClick={() => onPageChange(currentPage + 1)}
+            disabled={!canGoNext}
+            onClick={() => onPageChange(nextTargetPage)}
             aria-label="Próxima página"
             className="p-1.5 sm:px-2.5 sm:py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 dark:bg-[#151A25] dark:hover:bg-[#1E2534] disabled:opacity-35 text-slate-800 dark:text-slate-200 border border-slate-300 dark:border-white/10 cursor-pointer"
           >
@@ -253,30 +277,93 @@ export const FullPageBinderView: React.FC<FullPageBinderViewProps> = ({
       </header>
 
       {/* Viewport-Fitted Collector Sheet (Zero Scroll on Mobile & Desktop) */}
-      <div className="flex-1 min-h-0 flex items-center justify-center p-2.5 sm:p-5 overflow-hidden">
+      <div className="flex-1 min-h-0 flex items-center justify-center p-2 sm:p-4 overflow-hidden">
         <div
-          className="rounded-2xl bg-gradient-to-br from-slate-200 via-slate-100 to-slate-200/90 dark:from-[#161B26] dark:via-[#121620] dark:to-[#0E1119] border border-slate-300 dark:border-white/12 shadow-[0_20px_50px_rgba(15,23,42,0.12)] dark:shadow-[0_24px_64px_rgba(0,0,0,0.75)] p-2 sm:p-4"
+          className="rounded-2xl bg-gradient-to-br from-slate-200 via-slate-100 to-slate-200/90 dark:from-[#161B26] dark:via-[#121620] dark:to-[#0E1119] border border-slate-300 dark:border-white/12 shadow-[0_20px_50px_rgba(15,23,42,0.12)] dark:shadow-[0_24px_64px_rgba(0,0,0,0.75)] p-2 sm:p-3.5"
           style={{
-            width: `min(100%, calc((100dvh - 96px) * ${sheetAspectRatio.toFixed(4)}))`,
+            width: `min(100%, calc((100dvh - 88px) * ${sheetAspectRatio.toFixed(4)}))`,
           }}
         >
-          <div
-            className="grid gap-1.5 sm:gap-3"
-            style={{
-              gridTemplateColumns: `repeat(${cfg.cols}, minmax(0, 1fr))`,
-            }}
-          >
-            {pockets.map(({ globalIndex, slot }) => (
-              <FullPageCardTile
-                key={slot ? `${slot.uid}-${globalIndex}` : `fp-empty-${globalIndex}`}
-                slot={slot}
-                globalIndex={globalIndex}
-                slotState={getSlotState(slot)}
-                filter={filter}
-                onInspectCard={onInspectCard}
-              />
-            ))}
-          </div>
+          {spread.isSpread ? (
+            <div className="flex items-stretch gap-1.5 sm:gap-3">
+              {/* Left Page */}
+              <div
+                className="flex-1 min-w-0 grid gap-1 sm:gap-2"
+                style={{
+                  gridTemplateColumns: `repeat(${cfg.cols}, minmax(0, 1fr))`,
+                }}
+              >
+                {leftPockets.map(({ globalIndex, slot }) => (
+                  <FullPageCardTile
+                    key={slot ? `${slot.uid}-${globalIndex}` : `fp-empty-${globalIndex}`}
+                    slot={slot}
+                    globalIndex={globalIndex}
+                    slotState={getSlotState(slot)}
+                    filter={filter}
+                    onInspectCard={onInspectCard}
+                  />
+                ))}
+              </div>
+
+              {/* Center Binder Spine */}
+              <div
+                aria-hidden="true"
+                className="flex flex-col justify-between items-center w-3 sm:w-5 py-4 sm:py-8 shrink-0 border-x border-dashed border-slate-300 dark:border-white/12"
+              >
+                {rings.map((ring) => (
+                  <div
+                    key={ring}
+                    className="w-2.5 sm:w-3.5 h-4 sm:h-6 rounded-full border-2 border-slate-400/80 dark:border-slate-400/70 bg-gradient-to-b from-slate-300/60 via-white/80 to-slate-400/60 dark:from-slate-300/25 dark:via-slate-100/45 dark:to-slate-600/30"
+                  />
+                ))}
+              </div>
+
+              {/* Right Page */}
+              {rightPockets ? (
+                <div
+                  className="flex-1 min-w-0 grid gap-1 sm:gap-2"
+                  style={{
+                    gridTemplateColumns: `repeat(${cfg.cols}, minmax(0, 1fr))`,
+                  }}
+                >
+                  {rightPockets.map(({ globalIndex, slot }) => (
+                    <FullPageCardTile
+                      key={slot ? `${slot.uid}-${globalIndex}` : `fp-empty-${globalIndex}`}
+                      slot={slot}
+                      globalIndex={globalIndex}
+                      slotState={getSlotState(slot)}
+                      filter={filter}
+                      onInspectCard={onInspectCard}
+                    />
+                  ))}
+                </div>
+              ) : (
+                <div className="flex-1 min-w-0 rounded-xl border border-dashed border-slate-300/80 dark:border-white/10 bg-white/40 dark:bg-white/[0.015] flex items-center justify-center p-2 text-center">
+                  <span className="font-mono text-[10px] sm:text-xs text-slate-400 dark:text-slate-500">
+                    Página {spread.leftPage + 2} vazia
+                  </span>
+                </div>
+              )}
+            </div>
+          ) : (
+            <div
+              className="grid gap-1.5 sm:gap-3"
+              style={{
+                gridTemplateColumns: `repeat(${cfg.cols}, minmax(0, 1fr))`,
+              }}
+            >
+              {leftPockets.map(({ globalIndex, slot }) => (
+                <FullPageCardTile
+                  key={slot ? `${slot.uid}-${globalIndex}` : `fp-empty-${globalIndex}`}
+                  slot={slot}
+                  globalIndex={globalIndex}
+                  slotState={getSlotState(slot)}
+                  filter={filter}
+                  onInspectCard={onInspectCard}
+                />
+              ))}
+            </div>
+          )}
         </div>
       </div>
     </div>

@@ -57,7 +57,14 @@ import { CardTrayBar } from './components/CardTrayBar';
 import { FullPageBinderView } from './components/FullPageBinderView';
 import { MissingLinksModal } from './components/MissingLinksModal';
 import { AuthModal, type CloudSyncStatus } from './components/AuthModal';
-import { auth, signInWithGoogle, signOutUser } from './firebase';
+import { LoginScreen } from './components/LoginScreen';
+import { useIsSpreadCapable, getBinderSpread } from './hooks/useSpreadLayout';
+import {
+  auth,
+  registerWithEmailAndPin,
+  signInWithEmailAndPin,
+  signOutUser,
+} from './firebase';
 import {
   compactTrayForCloud,
   deleteBinderFromCloud,
@@ -95,20 +102,33 @@ function formatFirebaseAuthError(err: unknown): string {
       : '';
   const message = err instanceof Error ? err.message : String(err);
 
+  if (
+    code === 'auth/invalid-credential' ||
+    code === 'auth/wrong-password' ||
+    code === 'auth/user-not-found'
+  ) {
+    return 'E-mail ou senha de 4 dígitos incorretos.';
+  }
+  if (code === 'auth/email-already-in-use') {
+    return 'Este e-mail já está cadastrado. Use a aba "Entrar".';
+  }
+  if (code === 'auth/invalid-email') {
+    return 'E-mail inválido. Verifique o endereço digitado.';
+  }
+  if (code === 'auth/weak-password') {
+    return 'A senha deve conter exatamente 4 dígitos numéricos.';
+  }
+  if (code === 'auth/too-many-requests') {
+    return 'Muitas tentativas seguidas. Aguarde alguns instantes e tente novamente.';
+  }
+  if (code === 'auth/operation-not-allowed' || message.includes('auth/operation-not-allowed')) {
+    return 'Ative o provedor "E-mail/senha" no Firebase Console (Authentication → Sign-in method) para permitir login e cadastro.';
+  }
   if (code === 'auth/unauthorized-domain' || message.includes('auth/unauthorized-domain')) {
     const host = typeof window !== 'undefined' ? window.location.hostname : '';
     return `O domínio "${host}" não está autorizado no Firebase Auth. Adicione-o em Firebase Console → Authentication → Settings → Authorized domains.`;
   }
-  if (code === 'auth/popup-blocked' || message.includes('auth/popup-blocked')) {
-    return 'O navegador bloqueou o popup de login do Google. Permita popups para este site e tente novamente.';
-  }
-  if (code === 'auth/popup-closed-by-user' || message.includes('auth/popup-closed-by-user')) {
-    return 'A janela de login foi fechada antes da conclusão.';
-  }
-  if (code === 'auth/operation-not-allowed' || message.includes('auth/operation-not-allowed')) {
-    return 'O login com Google não está ativado no Firebase Console (Authentication → Sign-in method).';
-  }
-  return message || 'Erro inesperado ao autenticar com Google.';
+  return message || 'Erro inesperado ao autenticar.';
 }
 
 export default function App() {
@@ -154,11 +174,13 @@ export default function App() {
   // Firebase Auth & Cloud Sync State
   const [authReady, setAuthReady] = React.useState(false);
   const [currentUser, setCurrentUser] = React.useState<User | null>(null);
+  const [offlineGuestMode, setOfflineGuestMode] = React.useState(false);
   const [memberProfile, setMemberProfile] = React.useState<MemberProfileSummary | null>(null);
   const [syncStatus, setSyncStatus] = React.useState<CloudSyncStatus>('local');
   const [syncError, setSyncError] = React.useState<string | null>(null);
   const [authError, setAuthError] = React.useState<string | null>(null);
   const [isSigningIn, setIsSigningIn] = React.useState(false);
+  const isSpreadCapable = useIsSpreadCapable();
 
   const [cardStates, setCardStates] = React.useState<Record<string, SlotRenderState>>({});
   const [trayCards, setTrayCards] = React.useState<TrayCardItem[]>(() => loadTrayState());
@@ -817,15 +839,23 @@ export default function App() {
     const parsedSlot = parseBinderText(formattedLine)[0];
     if (!parsedSlot) return;
 
-    const pageStart = currentPage * slotsPerPage;
-    const pageEnd = pageStart + slotsPerPage;
-    let targetIndex = -1;
+    const spread = getBinderSpread(currentPage, totalPages, isSpreadCapable);
+    const pagesToScan =
+      spread.isSpread && spread.rightPage !== null
+        ? [spread.leftPage, spread.rightPage]
+        : [spread.leftPage];
 
-    for (let i = pageStart; i < pageEnd; i++) {
-      if (!slots[i] || slots[i].kind === 'empty') {
-        targetIndex = i;
-        break;
+    let targetIndex = -1;
+    for (const pIdx of pagesToScan) {
+      const pageStart = pIdx * slotsPerPage;
+      const pageEnd = pageStart + slotsPerPage;
+      for (let i = pageStart; i < pageEnd; i++) {
+        if (!slots[i] || slots[i].kind === 'empty') {
+          targetIndex = i;
+          break;
+        }
       }
+      if (targetIndex !== -1) break;
     }
 
     const nextSlots = [...slots];
@@ -1030,11 +1060,26 @@ export default function App() {
     }
   };
 
-  const handleSignInGoogle = async () => {
+  const handleLoginEmailPin = async (email: string, pin: string) => {
     setIsSigningIn(true);
     setAuthError(null);
     try {
-      await signInWithGoogle();
+      await signInWithEmailAndPin(email, pin);
+      setOfflineGuestMode(false);
+      setIsAuthModalOpen(false);
+    } catch (err) {
+      setAuthError(formatFirebaseAuthError(err));
+    } finally {
+      setIsSigningIn(false);
+    }
+  };
+
+  const handleRegisterEmailPin = async (email: string, pin: string, displayName: string) => {
+    setIsSigningIn(true);
+    setAuthError(null);
+    try {
+      await registerWithEmailAndPin(email, pin, displayName);
+      setOfflineGuestMode(false);
       setIsAuthModalOpen(false);
     } catch (err) {
       setAuthError(formatFirebaseAuthError(err));
@@ -1046,6 +1091,7 @@ export default function App() {
   const handleSignOut = async () => {
     try {
       await signOutUser();
+      setOfflineGuestMode(false);
       setIsAuthModalOpen(false);
     } catch (err) {
       setAuthError(formatFirebaseAuthError(err));
@@ -1192,6 +1238,38 @@ export default function App() {
 
   const sidebarVisibleOnMobile = mobilePanel === 'editor' || mobilePanel === 'search';
 
+  if (!authReady) {
+    return (
+      <div className="min-h-screen flex flex-col items-center justify-center bg-[#f3f5f9] dark:bg-[#0B0D12] text-slate-900 dark:text-slate-100 gap-3">
+        <div className="w-10 h-10 rounded-xl bg-amber-400/20 border border-amber-500/40 flex items-center justify-center animate-pulse">
+          <Layers className="w-5 h-5 text-amber-500" />
+        </div>
+        <p className="font-display text-sm font-semibold text-slate-600 dark:text-slate-300">
+          Carregando pokebinder…
+        </p>
+      </div>
+    );
+  }
+
+  if (!currentUser && !offlineGuestMode) {
+    return (
+      <LoginScreen
+        theme={theme}
+        onToggleTheme={() => setTheme((prev) => (prev === 'dark' ? 'light' : 'dark'))}
+        binderCount={binders.length}
+        authError={authError}
+        isSubmitting={isSigningIn}
+        onClearAuthError={() => setAuthError(null)}
+        onLogin={handleLoginEmailPin}
+        onRegister={handleRegisterEmailPin}
+        onContinueOffline={() => {
+          setAuthError(null);
+          setOfflineGuestMode(true);
+        }}
+      />
+    );
+  }
+
   return (
     <div className="min-h-screen overflow-x-hidden flex flex-col bg-[#f3f5f9] dark:bg-[#0B0D12] text-slate-900 dark:text-slate-100 transition-colors">
       {/* Top Bar Contract: 3 zones */}
@@ -1267,9 +1345,9 @@ export default function App() {
             title={
               currentUser
                 ? `Conta conectada: ${currentUser.email ?? currentUser.displayName ?? ''}`
-                : 'Entrar com Google para salvar pastas na nuvem'
+                : 'Entrar com e-mail e PIN de 4 dígitos para salvar na nuvem'
             }
-            aria-label={currentUser ? 'Conta e sincronização na nuvem' : 'Entrar com Google'}
+            aria-label={currentUser ? 'Conta e sincronização na nuvem' : 'Entrar ou cadastrar'}
             className={`inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 sm:py-2 rounded-lg border text-xs font-medium transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
               currentUser
                 ? 'bg-emerald-500/10 hover:bg-emerald-500/20 border-emerald-500/30 text-emerald-700 dark:text-emerald-300'
@@ -1735,7 +1813,7 @@ export default function App() {
         missingSlots={missingSlotsList}
       />
 
-      {/* Google Login & Firebase Cloud Sync Modal */}
+      {/* Email + 4-Digit PIN Login & Firebase Cloud Sync Modal */}
       <AuthModal
         isOpen={isAuthModalOpen}
         onClose={() => setIsAuthModalOpen(false)}
@@ -1746,7 +1824,9 @@ export default function App() {
         authError={authError}
         isSigningIn={isSigningIn}
         binderCount={binders.length}
-        onSignInGoogle={handleSignInGoogle}
+        onClearAuthError={() => setAuthError(null)}
+        onLogin={handleLoginEmailPin}
+        onRegister={handleRegisterEmailPin}
         onSignOut={handleSignOut}
         onForceSyncUpload={handleForceSyncUpload}
         onForceSyncDownload={handleForceSyncDownload}

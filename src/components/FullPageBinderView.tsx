@@ -105,9 +105,9 @@ const FullPageCardTile: React.FC<FullPageCardTileProps> = ({
         : '';
     const borderFrameClass =
       cardBorder === 'yellow'
-        ? 'p-[2.5px] sm:p-[3.5px] bg-gradient-to-br from-[#FDE047] via-[#EAB308] to-[#CA8A04]'
+        ? 'p-[4.5%] bg-gradient-to-br from-[#FDE047] via-[#EAB308] to-[#CA8A04] shadow-[inset_0_0_0_1px_rgba(255,255,255,0.35)]'
         : cardBorder === 'gray'
-        ? 'p-[2.5px] sm:p-[3.5px] bg-gradient-to-br from-[#E2E8F0] via-[#94A3B8] to-[#64748B]'
+        ? 'p-[4.5%] bg-gradient-to-br from-[#E2E8F0] via-[#94A3B8] to-[#64748B] shadow-[inset_0_0_0_1px_rgba(255,255,255,0.45)]'
         : 'bg-slate-100 dark:bg-[#131823]';
 
     return (
@@ -121,7 +121,9 @@ const FullPageCardTile: React.FC<FullPageCardTileProps> = ({
       >
         <div
           className={`relative w-full h-full overflow-hidden ${
-            cardBorder !== 'default' ? 'rounded-[4px] sm:rounded-[7px]' : ''
+            cardBorder !== 'default'
+              ? 'rounded-[3px] sm:rounded-[7px] ring-1 ring-black/15'
+              : ''
           } ${shineClass}`}
         >
           <img
@@ -132,9 +134,11 @@ const FullPageCardTile: React.FC<FullPageCardTileProps> = ({
             onError={() => setImgIdx((i) => i + 1)}
             className={`w-full h-full ${
               slotState.card.source === 'pokedex' ? 'object-contain p-1.5' : 'object-cover'
-            } ${cardBorder !== 'default' ? 'scale-[1.03]' : ''} ${
-              isMissing ? 'card-missing-bw opacity-75' : ''
-            }`}
+            } ${
+              cardBorder !== 'default' && slotState.card.source !== 'pokedex'
+                ? 'scale-[1.11]'
+                : ''
+            } ${isMissing ? 'card-missing-bw opacity-75' : ''}`}
           />
         </div>
       </button>

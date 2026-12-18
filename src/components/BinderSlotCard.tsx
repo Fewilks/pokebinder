@@ -176,9 +176,9 @@ export const BinderSlotCard: React.FC<BinderSlotCardProps> = ({
               : '';
           const borderFrameClass =
             cardBorder === 'yellow'
-              ? 'p-[3.5px] sm:p-[4.5px] bg-gradient-to-br from-[#FDE047] via-[#EAB308] to-[#CA8A04]'
+              ? 'p-[4.5%] bg-gradient-to-br from-[#FDE047] via-[#EAB308] to-[#CA8A04] shadow-[inset_0_0_0_1px_rgba(255,255,255,0.35)]'
               : cardBorder === 'gray'
-              ? 'p-[3.5px] sm:p-[4.5px] bg-gradient-to-br from-[#E2E8F0] via-[#94A3B8] to-[#64748B]'
+              ? 'p-[4.5%] bg-gradient-to-br from-[#E2E8F0] via-[#94A3B8] to-[#64748B] shadow-[inset_0_0_0_1px_rgba(255,255,255,0.45)]'
               : 'bg-slate-100 dark:bg-[#131823]';
 
           return (
@@ -188,7 +188,9 @@ export const BinderSlotCard: React.FC<BinderSlotCardProps> = ({
             >
               <div
                 className={`relative w-full h-full overflow-hidden ${
-                  cardBorder !== 'default' ? 'rounded-[7px]' : 'rounded-xl'
+                  cardBorder !== 'default'
+                    ? 'rounded-[6px] sm:rounded-[7px] ring-1 ring-black/15'
+                    : 'rounded-xl'
                 } ${shineClass}`}
               >
                 {isPokedexArtwork ? (
@@ -222,8 +224,8 @@ export const BinderSlotCard: React.FC<BinderSlotCardProps> = ({
                     className={`w-full h-full object-cover transition-all duration-200 ${
                       cardBorder !== 'default'
                         ? isMissing
-                          ? 'card-missing-bw opacity-75 scale-[1.03]'
-                          : 'scale-[1.03] group-hover:scale-[1.05]'
+                          ? 'card-missing-bw opacity-75 scale-[1.11]'
+                          : 'scale-[1.11] group-hover:scale-[1.13]'
                         : isMissing
                         ? 'card-missing-bw opacity-75'
                         : 'group-hover:scale-[1.02]'

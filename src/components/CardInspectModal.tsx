@@ -110,9 +110,9 @@ export const CardInspectModal: React.FC<CardInspectModalProps> = ({
                 : '';
             const borderFrameClass =
               cardBorder === 'yellow'
-                ? 'p-[5px] bg-gradient-to-br from-[#FDE047] via-[#EAB308] to-[#CA8A04]'
+                ? 'p-[4.5%] bg-gradient-to-br from-[#FDE047] via-[#EAB308] to-[#CA8A04] shadow-[inset_0_0_0_1px_rgba(255,255,255,0.35)]'
                 : cardBorder === 'gray'
-                ? 'p-[5px] bg-gradient-to-br from-[#E2E8F0] via-[#94A3B8] to-[#64748B]'
+                ? 'p-[4.5%] bg-gradient-to-br from-[#E2E8F0] via-[#94A3B8] to-[#64748B] shadow-[inset_0_0_0_1px_rgba(255,255,255,0.45)]'
                 : '';
 
             return (
@@ -121,7 +121,9 @@ export const CardInspectModal: React.FC<CardInspectModalProps> = ({
               >
                 <div
                   className={`relative w-full h-full overflow-hidden ${
-                    cardBorder !== 'default' ? 'rounded-[8px]' : 'rounded-xl'
+                    cardBorder !== 'default'
+                      ? 'rounded-[7px] ring-1 ring-black/15'
+                      : 'rounded-xl'
                   } ${shineClass}`}
                 >
                   <img
@@ -131,9 +133,11 @@ export const CardInspectModal: React.FC<CardInspectModalProps> = ({
                     onError={() => setImgIdx((i) => i + 1)}
                     className={`w-full h-full ${
                       card.source === 'pokedex' ? 'object-contain' : 'object-cover'
-                    } ${cardBorder !== 'default' ? 'scale-[1.03]' : ''} ${
-                      slot?.isMissing ? 'card-missing-bw opacity-75' : ''
-                    }`}
+                    } ${
+                      cardBorder !== 'default' && card.source !== 'pokedex'
+                        ? 'scale-[1.11]'
+                        : ''
+                    } ${slot?.isMissing ? 'card-missing-bw opacity-75' : ''}`}
                   />
                 </div>
               </div>
